@@ -36,6 +36,13 @@ const LOGROS = [
   { estudiante: '20268128K', ra: 2, logro: 50 },
   { estudiante: '20111222K', ra: 1, logro: 0 } // Obtenido=0 cuenta como 0 -> con_datos
 ];
+// Logro de la asignatura por RA: AVG pooled sobre TODAS las aplicacion
+// (cada medicion cuenta una vez). RA1 = 55 difiere del promedio simple
+// de alumnos ((80+0)/2 = 40) porque el alumno con mas aplicaciones pesa mas.
+const CURSO_LOGROS = [
+  { ra: 1, logro: 55 },
+  { ra: 2, logro: 50 }
+];
 
 function dispatch(sql, params) {
   if (/FROM asignatura a\s+JOIN carrera/i.test(sql)) {
@@ -44,7 +51,9 @@ function dispatch(sql, params) {
   if (/FROM ra\s+LEFT JOIN/i.test(sql)) return RAS;
   if (/FROM indicador ind\s+JOIN contenido/i.test(sql)) return COBERTURA;
   if (/FROM inscripcion insc\s+JOIN estudiante/i.test(sql)) return ALUMNOS;
-  if (/FROM aplicacion ap/i.test(sql)) return LOGROS;
+  if (/FROM aplicacion ap/i.test(sql)) {
+    return /GROUP BY\s+insc\.estudiante_ID_Estudiante/i.test(sql) ? LOGROS : CURSO_LOGROS;
+  }
   return [];
 }
 
@@ -114,12 +123,20 @@ async function check(nombre, fn) {
     assert.deepStrictEqual(ra2.competencias, ['C1 · Comp1']);
   });
 
-  await check('fila asignatura = promedio de los logros por alumno', async () => {
+  await check('fila asignatura = promedio ponderado pooled por RA (no promedio de alumnos)', async () => {
     const filaAsig = body.filas[0];
-    // RA1: avg(80, 0) = 40 ; RA2: solo Ana -> 50 ; RA3: sin cobertura -> no_aplica
-    assert.deepStrictEqual(filaAsig.valores['1'], { estado: 'con_datos', logro: 40 });
+    // RA1: pooled = 55 (ponderado; el promedio simple de alumnos seria 40)
+    // RA2: solo hay mediciones de Ana -> 50 ; RA3: sin cobertura -> no_aplica
+    assert.deepStrictEqual(filaAsig.valores['1'], { estado: 'con_datos', logro: 55 });
     assert.deepStrictEqual(filaAsig.valores['2'], { estado: 'con_datos', logro: 50 });
     assert.deepStrictEqual(filaAsig.valores['3'], { estado: 'no_aplica', logro: null });
+  });
+
+  await check('ponderado difiere del promedio simple cuando un alumno tiene mas aplicaciones', async () => {
+    const filaAsig = body.filas[0];
+    const promedioSimpleRa1 = (80 + 0) / 2; // media de las celdas de alumno
+    assert.notStrictEqual(filaAsig.valores['1'].logro, promedioSimpleRa1);
+    assert.strictEqual(filaAsig.valores['1'].logro, 55);
   });
 
   await check('alumno con datos: con_datos con su logro', async () => {

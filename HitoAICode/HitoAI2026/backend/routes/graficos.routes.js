@@ -796,11 +796,16 @@ router.get('/heatmap-curso', scopeQueryAsignatura, async (req, res) => {
  * asignatura (un RA aparece una sola vez aunque pertenezca a varias
  * competencias; estas se devuelven como texto secundario en `columnas`).
  *
- * El logro se calcula directo desde aplicacion/indicador con la misma
- * fórmula de las vistas vw_logro_* (Plan B: sin vw_logro_ra, que duplica
- * RA multi-competencia, ni vw_logro_estudiante, que no tiene grano RA):
+ * El logro por alumno se calcula directo desde aplicacion/indicador con la
+ * misma fórmula de las vistas vw_logro_* (Plan B: sin vw_logro_ra, que
+ * duplica RA multi-competencia, ni vw_logro_estudiante, que no tiene grano
+ * RA):
  *   ROUND(AVG(ap.Obtenido / ind.Puntaje_Max * 100), 1), ind.Puntaje_Max > 0
  * Obtenido = 0 (pendiente) cuenta como 0 en el promedio, igual que la vista.
+ *
+ * La fila "asignatura" replica el criterio de vw_logro_competencia: un único
+ * AVG pooled sobre TODAS las aplicacion del RA (cada medición cuenta una
+ * vez, sin ponderar por alumno), redondeado a 1 decimal.
  *
  * Estados por celda (idénticos a /heatmap-curso):
  *   con_datos   -> existe >=1 aplicacion del alumno para ese RA
@@ -905,6 +910,26 @@ router.get('/heatmap-curso-ra', scopeQueryAsignatura, async (req, res) => {
       mapaLogroAlumno.set(`${r.estudiante}_${r.ra}`, Number(r.logro));
     });
 
+    // CONSULTA 5: Logro de la asignatura por RA — promedio ponderado pooled
+    // (cada aplicacion cuenta una vez), mismo criterio que vw_logro_competencia.
+    const [logrosCurso] = await connection.promise().query(`
+      SELECT ind.ra_ID_RA AS ra,
+             ROUND(AVG(ap.Obtenido / ind.Puntaje_Max * 100), 1) AS logro
+      FROM aplicacion ap
+      JOIN inscripcion insc ON insc.ID_Inscripcion = ap.inscripcion_ID_Inscripcion
+      JOIN indicador   ind  ON ind.ID_Indicador   = ap.indicador_ID_Indicador
+      WHERE insc.asignatura_ID_Asignatura = ?
+        AND insc.Anio = ?
+        AND insc.Semestre = ?
+        AND ind.Puntaje_Max > 0
+      GROUP BY ind.ra_ID_RA
+    `, [asignatura, year, sem]);
+
+    const promedioAsignatura = new Map();
+    (logrosCurso || []).forEach(r => {
+      promedioAsignatura.set(Number(r.ra), Number(r.logro));
+    });
+
     // Columnas: un RA una sola vez, con sus competencias como texto secundario
     const columnas = ras.map(r => ({
       key: String(r.id),
@@ -913,22 +938,6 @@ router.get('/heatmap-curso-ra', scopeQueryAsignatura, async (req, res) => {
       competencias: r.competencias ? String(r.competencias).split(' | ') : []
     }));
     const claves = columnas.map(c => c.key);
-
-    // Fila asignatura: promedio de los logros por alumno de cada RA
-    const logrosPorRa = new Map();
-    alumnos.forEach(a => {
-      columnas.forEach(c => {
-        const key = `${a.id}_${c.id}`;
-        if (mapaLogroAlumno.has(key)) {
-          if (!logrosPorRa.has(c.id)) logrosPorRa.set(c.id, []);
-          logrosPorRa.get(c.id).push(mapaLogroAlumno.get(key));
-        }
-      });
-    });
-    const promedioAsignatura = new Map();
-    logrosPorRa.forEach((vals, raId) => {
-      promedioAsignatura.set(raId, Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 10) / 10);
-    });
 
     const construirFila = (label, esAsignatura, idAlumno) => {
       const valores = {};

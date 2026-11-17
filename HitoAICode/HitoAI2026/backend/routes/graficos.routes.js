@@ -789,6 +789,190 @@ router.get('/heatmap-curso', scopeQueryAsignatura, async (req, res) => {
 
 
 /**
+ * ========================================
+ * 6️⃣ GRÁFICO HEATMAP POR RA - Estudiantes x Resultados de Aprendizaje
+ * ========================================
+ * Misma estructura que /heatmap-curso pero las columnas son los RA de la
+ * asignatura (un RA aparece una sola vez aunque pertenezca a varias
+ * competencias; estas se devuelven como texto secundario en `columnas`).
+ *
+ * El logro se calcula directo desde aplicacion/indicador con la misma
+ * fórmula de las vistas vw_logro_* (Plan B: sin vw_logro_ra, que duplica
+ * RA multi-competencia, ni vw_logro_estudiante, que no tiene grano RA):
+ *   ROUND(AVG(ap.Obtenido / ind.Puntaje_Max * 100), 1), ind.Puntaje_Max > 0
+ * Obtenido = 0 (pendiente) cuenta como 0 en el promedio, igual que la vista.
+ *
+ * Estados por celda (idénticos a /heatmap-curso):
+ *   con_datos   -> existe >=1 aplicacion del alumno para ese RA
+ *   sin_evaluar -> no existe ninguna aplicacion para ese alumno x RA
+ *   no_aplica   -> el RA no tiene indicadores en los contenidos de la asignatura
+ */
+router.get('/heatmap-curso-ra', scopeQueryAsignatura, async (req, res) => {
+  const { asignatura, anio, semestre } = req.query;
+
+  console.log('[GraficosHeatmapCursoRA] 📡 Parámetros recibidos:', { asignatura, anio, semestre });
+
+  if (!asignatura || !anio || !semestre) {
+    console.warn('[GraficosHeatmapCursoRA] ⚠️ Parámetros faltantes');
+    return res.status(400).json({
+      error: 'Faltan parámetros requeridos',
+      requeridos: ['asignatura', 'anio', 'semestre'],
+      recibidos: { asignatura, anio, semestre }
+    });
+  }
+
+  const year = parseInt(anio, 10);
+  const sem = parseInt(semestre, 10);
+
+  if (Number.isNaN(year) || Number.isNaN(sem)) {
+    return res.status(400).json({
+      error: 'anio y semestre deben ser numéricos',
+      recibidos: { anio, semestre }
+    });
+  }
+
+  try {
+    // CONSULTA 1: RAs de la asignatura con sus competencias (texto secundario)
+    const [ras] = await connection.promise().query(`
+      SELECT ra.ID_RA AS id,
+             ra.Nombre AS nombre,
+             GROUP_CONCAT(DISTINCT rc.comp ORDER BY rc.comp SEPARATOR ' | ') AS competencias
+      FROM ra
+      LEFT JOIN (
+        SELECT rc2.ra_ID_RA, CONCAT(c.ID_Competencia, ' · ', TRIM(c.Nombre)) AS comp
+        FROM ra_competencia rc2
+        JOIN competencia c ON c.ID_Competencia = rc2.competencia_ID_Competencia
+      ) rc ON rc.ra_ID_RA = ra.ID_RA
+      WHERE ra.asignatura_ID_Asignatura = ?
+      GROUP BY ra.ID_RA, ra.Nombre
+      ORDER BY ra.ID_RA
+    `, [asignatura]);
+
+    if (!ras || ras.length === 0) {
+      return res.status(404).json({
+        error: 'Sin RAs',
+        mensaje: 'Esta asignatura no tiene resultados de aprendizaje (RA) asociados.'
+      });
+    }
+
+    // CONSULTA 2: RAs con cobertura real (al menos un indicador en contenidos
+    // de la asignatura). Sin cobertura -> celda no_aplica ("N/A").
+    const [cobertura] = await connection.promise().query(`
+      SELECT DISTINCT ind.ra_ID_RA AS ra
+      FROM indicador ind
+      JOIN contenido cont ON cont.ID_Contenido = ind.contenido_ID_Contenido
+      WHERE cont.asignatura_ID_Asignatura = ?
+        AND ind.Puntaje_Max > 0
+    `, [asignatura]);
+    const rasConCobertura = new Set((cobertura || []).map(r => Number(r.ra)));
+
+    // CONSULTA 3: Alumnos inscritos (activos) — idéntica a /heatmap-curso
+    const [alumnos] = await connection.promise().query(`
+      SELECT DISTINCT e.ID_Estudiante AS id, e.Nombre AS nombre, e.Apellido AS apellido
+      FROM inscripcion insc
+      JOIN estudiante e ON e.ID_Estudiante = insc.estudiante_ID_Estudiante
+      WHERE insc.asignatura_ID_Asignatura = ?
+        AND insc.Anio = ?
+        AND insc.Semestre = ?
+        AND insc.Estado = 'Activo'
+      ORDER BY e.Apellido, e.Nombre
+    `, [asignatura, year, sem]);
+
+    if (!alumnos || alumnos.length === 0) {
+      return res.status(404).json({
+        error: 'Sin alumnos',
+        mensaje: 'No hay alumnos inscritos en esta asignatura para el año y semestre indicados.'
+      });
+    }
+
+    // CONSULTA 4: Logro por alumno x RA (misma fórmula que vw_logro_*)
+    const [logros] = await connection.promise().query(`
+      SELECT insc.estudiante_ID_Estudiante AS estudiante,
+             ind.ra_ID_RA                  AS ra,
+             ROUND(AVG(ap.Obtenido / ind.Puntaje_Max * 100), 1) AS logro
+      FROM aplicacion ap
+      JOIN inscripcion insc ON insc.ID_Inscripcion = ap.inscripcion_ID_Inscripcion
+      JOIN indicador   ind  ON ind.ID_Indicador   = ap.indicador_ID_Indicador
+      WHERE insc.asignatura_ID_Asignatura = ?
+        AND insc.Anio = ?
+        AND insc.Semestre = ?
+        AND ind.Puntaje_Max > 0
+      GROUP BY insc.estudiante_ID_Estudiante, ind.ra_ID_RA
+    `, [asignatura, year, sem]);
+
+    const mapaLogroAlumno = new Map();
+    (logros || []).forEach(r => {
+      mapaLogroAlumno.set(`${r.estudiante}_${r.ra}`, Number(r.logro));
+    });
+
+    // Columnas: un RA una sola vez, con sus competencias como texto secundario
+    const columnas = ras.map(r => ({
+      key: String(r.id),
+      id: Number(r.id),
+      nombre: r.nombre,
+      competencias: r.competencias ? String(r.competencias).split(' | ') : []
+    }));
+    const claves = columnas.map(c => c.key);
+
+    // Fila asignatura: promedio de los logros por alumno de cada RA
+    const logrosPorRa = new Map();
+    alumnos.forEach(a => {
+      columnas.forEach(c => {
+        const key = `${a.id}_${c.id}`;
+        if (mapaLogroAlumno.has(key)) {
+          if (!logrosPorRa.has(c.id)) logrosPorRa.set(c.id, []);
+          logrosPorRa.get(c.id).push(mapaLogroAlumno.get(key));
+        }
+      });
+    });
+    const promedioAsignatura = new Map();
+    logrosPorRa.forEach((vals, raId) => {
+      promedioAsignatura.set(raId, Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 10) / 10);
+    });
+
+    const construirFila = (label, esAsignatura, idAlumno) => {
+      const valores = {};
+      columnas.forEach(c => {
+        if (!rasConCobertura.has(c.id)) {
+          valores[c.key] = { estado: 'no_aplica', logro: null };
+          return;
+        }
+        const logro = esAsignatura
+          ? promedioAsignatura.get(c.id)
+          : mapaLogroAlumno.get(`${idAlumno}_${c.id}`);
+        valores[c.key] = logro !== undefined
+          ? { estado: 'con_datos', logro }
+          : { estado: 'sin_evaluar', logro: null };
+      });
+      return { label, tipo: esAsignatura ? 'asignatura' : 'alumno', valores };
+    };
+
+    const filas = [
+      construirFila(asignatura, true, null),
+      ...alumnos.map(a => construirFila(`${a.apellido} ${a.nombre}`, false, a.id))
+    ];
+
+    console.log(`[GraficosHeatmapCursoRA] ✅ ${filas.length} filas (1 asignatura + ${alumnos.length} alumnos) x ${columnas.length} RA`);
+
+    res.json({
+      asignatura,
+      vista: 'ra',
+      competencias: claves,
+      columnas,
+      filas
+    });
+
+  } catch (error) {
+    console.error('[GraficosHeatmapCursoRA] ❌ Error:', error);
+    res.status(500).json({
+      error: 'Error interno del servidor',
+      detalle: error.message
+    });
+  }
+});
+
+
+/**
  * GRÁFICO DE LÍNEAS - Trayectoria académica del alumno por competencia
  */
 router.get('/lineas', (req, res) => {

@@ -260,13 +260,22 @@
 }
 
 /* ── HEATMAP LARGE STYLES ───────────────────────────────────────────────────── */
+/* El wrapper del heatmap crece con la tabla: la página hace el scroll vertical,
+   no hay scrollbar interno. Se anula el height:320px de .chart-wrapper solo aquí. */
+.analitica-especifico-container .grafico-section .chart-card .chart-wrapper.heatmap-wrapper-large {
+  height: auto;
+  min-height: 320px;
+}
+
 .heatmap-wrapper-large {
   overflow: visible;
 }
 
 .heatmap-container-large {
   width: 100%;
-  height: 100%;
+  height: auto;
+  overflow-x: auto;
+  overflow-y: visible;
 }
 
 .heatmap-table-large {

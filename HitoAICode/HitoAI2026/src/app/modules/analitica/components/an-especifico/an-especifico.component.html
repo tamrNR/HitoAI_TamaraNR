@@ -95,6 +95,22 @@
 
       <!-- Mapa de Calor (HEATMAP) -->
       <div class="chart-wrapper heatmap-wrapper-large" *ngIf="tipoGrafico === 'heatmap'">
+        <div class="d-flex justify-content-end mb-2">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Ver mapa de calor por">
+            <button type="button" class="btn"
+                    [class.btn-primary]="vistaHeatmap === 'competencias'"
+                    [class.btn-outline-primary]="vistaHeatmap !== 'competencias'"
+                    (click)="cambiarVistaHeatmap('competencias')">
+              Competencias
+            </button>
+            <button type="button" class="btn"
+                    [class.btn-primary]="vistaHeatmap === 'ra'"
+                    [class.btn-outline-primary]="vistaHeatmap !== 'ra'"
+                    (click)="cambiarVistaHeatmap('ra')">
+              Resultados de aprendizaje
+            </button>
+          </div>
+        </div>
         <div class="mt-3 small text-muted mb-3">
           <div class="d-flex align-items-center gap-2 mb-2">
             <span style="min-width: 24px; text-align: right;">0%</span>
@@ -109,7 +125,7 @@
             </span>
             <span class="d-flex align-items-center gap-1">
               <span style="width: 16px; height: 16px; background: #e0e0e0; border: 1px solid #ccc; border-radius: 2px;"></span>
-              <span>No aplica (no medido por esta asignatura)</span>
+              <span>{{ vistaHeatmap === 'ra' ? 'No aplica (RA sin indicadores en la asignatura)' : 'No aplica (no medido por esta asignatura)' }}</span>
             </span>
           </div>
         </div>
@@ -118,7 +134,14 @@
             <thead>
               <tr>
                 <th class="heatmap-corner-large">Asignatura</th>
-                <th *ngFor="let comp of heatmapCompetencias" class="heatmap-header-cell-large">{{ comp }}</th>
+                <th *ngFor="let comp of heatmapCompetencias" class="heatmap-header-cell-large"
+                    [title]="heatmapColumnasInfo[comp]?.competencias?.join(' | ')">
+                  <ng-container *ngIf="vistaHeatmap === 'ra' && heatmapColumnasInfo[comp]; else compLabel">
+                    <div>{{ heatmapColumnasInfo[comp].nombre }}</div>
+                    <div class="heatmap-col-sub">{{ heatmapColumnasInfo[comp].competencias.join(' | ') }}</div>
+                  </ng-container>
+                  <ng-template #compLabel>{{ comp }}</ng-template>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -128,7 +151,7 @@
                     class="heatmap-cell-large"
                     [style.background-color]="getHeatmapColor(row[comp])"
                     [style.color]="getTextColorForHeatmap(row[comp])"
-                    [title]="row[comp]?.estado === 'no_aplica' ? 'Esta asignatura no evalúa esta competencia' : (row[comp]?.estado === 'sin_evaluar' ? 'Aún no hay evaluaciones registradas' : '')">
+                    [title]="row[comp]?.estado === 'no_aplica' ? getHeatmapNoAplicaTooltip() : (row[comp]?.estado === 'sin_evaluar' ? 'Aún no hay evaluaciones registradas' : '')">
                   {{ getHeatmapCellText(row[comp]) }}
                 </td>
               </tr>

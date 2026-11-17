@@ -170,6 +170,19 @@ export class AnaliticaService {
     );
   }
 
+  // ── HEATMAP CURSO POR RA ────────────────────────────────────────────────────
+  getHeatmapCursoRA(filtros: { asignatura: any, anio: any, semestre: any }): Observable<any> {
+    const params = new HttpParams()
+      .set('asignatura', filtros.asignatura)
+      .set('anio', filtros.anio)
+      .set('semestre', filtros.semestre);
+    return this.http.get<any>(`${this.baseUrl}/graficos/heatmap-curso-ra`, { params, headers: this.getAuthHeaders() }).pipe(
+      retry(1),
+      tap(data => console.log('[AnaliticaService] ✅ Datos de heatmap-curso-ra recibidos:', data)),
+      catchError(this.handleError('getHeatmapCursoRA'))
+    );
+  }
+
   // ── LÍNEAS ─────────────────────────────────────────────────────────────────
   getLineas(filtros: any): Observable<any[]> {
     const params = new URLSearchParams();

@@ -307,6 +307,8 @@ export class AnEspecificoComponent implements OnInit, OnDestroy {
   heatmapMatrix: any[] = [];
   heatmapEstudiantes: string[] = [];
   heatmapCompetencias: string[] = [];
+  vistaHeatmap: 'competencias' | 'ra' = 'competencias';
+  heatmapColumnasInfo: { [key: string]: { nombre: string, competencias: string[] } } = {};
 
   // ── Configuración gráfico LÍNEAS ───────────────────────────────────────────
   public lineChartType = 'line' as const;
@@ -981,7 +983,11 @@ export class AnEspecificoComponent implements OnInit, OnDestroy {
         semestre: filtrosParaBackend.semestre
       };
 
-      this.analiticaService.getHeatmapCurso(filtrosHeatmap).subscribe({
+      const peticionHeatmap = this.vistaHeatmap === 'ra'
+        ? this.analiticaService.getHeatmapCursoRA(filtrosHeatmap)
+        : this.analiticaService.getHeatmapCurso(filtrosHeatmap);
+
+      peticionHeatmap.subscribe({
         next: (datosHeatmap) => {
           this.heatmapData = datosHeatmap;
           this.processHeatmapDataCurso(datosHeatmap);
@@ -1228,11 +1234,19 @@ export class AnEspecificoComponent implements OnInit, OnDestroy {
   private processHeatmapDataCurso(data: any): void {
     if (!data || !Array.isArray(data.filas) || !Array.isArray(data.competencias)) {
       this.heatmapMatrix = []; this.heatmapEstudiantes = []; this.heatmapCompetencias = [];
+      this.heatmapColumnasInfo = {};
       return;
     }
 
     this.heatmapCompetencias = data.competencias;
     this.heatmapEstudiantes = data.filas.map((f: any) => f.label);
+
+    this.heatmapColumnasInfo = {};
+    if (Array.isArray(data.columnas)) {
+      data.columnas.forEach((c: any) => {
+        this.heatmapColumnasInfo[c.key] = { nombre: c.nombre, competencias: c.competencias || [] };
+      });
+    }
 
     this.heatmapMatrix = data.filas.map((fila: any) => {
       const row: any = { estudiante: fila.label, tipo: fila.tipo };
@@ -1282,6 +1296,20 @@ export class AnEspecificoComponent implements OnInit, OnDestroy {
     if (celda.estado === 'no_aplica') return 'N/A';
     if (celda.estado === 'sin_evaluar') return 'Pendiente';
     return celda.logro !== null ? String(celda.logro) : '-';
+  }
+
+  getHeatmapNoAplicaTooltip(): string {
+    return this.vistaHeatmap === 'ra'
+      ? 'Este RA no tiene indicadores en la asignatura'
+      : 'Esta asignatura no evalúa esta competencia';
+  }
+
+  cambiarVistaHeatmap(vista: 'competencias' | 'ra'): void {
+    if (this.vistaHeatmap === vista) return;
+    this.vistaHeatmap = vista;
+    this.iaResultado = null;
+    this.iaError = '';
+    this.generarAnalisis();
   }
 
   // ── HELPERS LÍNEAS ───────────────────────────────────────────────────────────
@@ -1544,7 +1572,7 @@ export class AnEspecificoComponent implements OnInit, OnDestroy {
       const totalAlumnos = filas.filter((f: any) => f.tipo === 'alumno').length;
 
       payloadChart = {
-        chartTitle: `Mapa de Calor: ${this.filtrosForm.value.asignatura} — Desempeño individual por competencia`,
+        chartTitle: `Mapa de Calor: ${this.filtrosForm.value.asignatura} — Desempeño individual por ${this.vistaHeatmap === 'ra' ? 'resultado de aprendizaje' : 'competencia'}`,
         x: { label: 'Alumno/Asignatura', values: logroPromedioPorFila.map((e: any) => e.label) },
         series: [{ name: 'Logro Promedio (%)', unit: '%', values: logroPromedioPorFila.map((e: any) => e.logroPromedio) }],
         extra: {
@@ -1628,7 +1656,7 @@ export class AnEspecificoComponent implements OnInit, OnDestroy {
     if (this.tipoGrafico === 'radar')     return this.modoCursoActivo ? 'Competencias del Curso' : 'Competencias del Alumno';
     if (this.tipoGrafico === 'barras')    return this.modoCursoActivo ? 'Promedio del Curso' : 'Alumno vs Promedio';
     if (this.tipoGrafico === 'burbujas')  return 'Gráfico de Burbuja — Competencias vs Brecha';
-    if (this.tipoGrafico === 'heatmap')   return 'Mapa de Calor del Curso';
+    if (this.tipoGrafico === 'heatmap')   return this.vistaHeatmap === 'ra' ? 'Mapa de Calor del Curso — Resultados de Aprendizaje' : 'Mapa de Calor del Curso';
     if (this.tipoGrafico === 'lineas')    return 'Trayectoria Académica por Competencia';
     if (this.tipoGrafico === 'evolucion') return 'Evolución por Evaluación';
     if (this.tipoGrafico === 'tramos')    return 'Competencias del Perfil de Egreso';

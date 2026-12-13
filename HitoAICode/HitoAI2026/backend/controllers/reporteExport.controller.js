@@ -560,6 +560,13 @@ exports.generarReporteAnalitica = async (req, res) => {
       margin: 4px 0 0 0;
       font-style: italic;
     }
+    .aviso-ia {
+      font-size: 10px;
+      color: #888;
+      text-align: center;
+      margin-top: 24px;
+      font-style: italic;
+    }
     .tramos-leyenda {
       display: flex;
       justify-content: center;
@@ -617,6 +624,7 @@ exports.generarReporteAnalitica = async (req, res) => {
     ${gridPanelsHtml}
   </div>
   ${heatmapHtml}
+  <p class="aviso-ia">Sugerencias generadas por IA; el docente debe validarlas antes de aplicarlas.</p>
 </body>
 </html>
     `;

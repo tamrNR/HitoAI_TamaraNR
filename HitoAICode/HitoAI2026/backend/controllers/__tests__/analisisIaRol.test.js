@@ -1,5 +1,7 @@
 // ===============================
-// POST /api/analisis/ia: context.rol viene del JWT (req.user), nunca del cliente
+// POST /api/analisis/ia: context.rol viene del JWT (req.user), nunca del cliente.
+// Además: computed.contenidosCriticos llega a OpenAI sanitizado y el análisis
+// continúa aunque la consulta de contenidos falle.
 // ===============================
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
@@ -21,12 +23,29 @@ require.cache[connectionPath] = {
   }
 };
 
+// Stub de db/pool para contenidosCriticos.service (pool.promise())
+const poolPath = require.resolve('../../db/pool');
+let poolParams = null;
+let poolDebeFallar = false;
+require.cache[poolPath] = {
+  id: poolPath, filename: poolPath, loaded: true,
+  exports: {
+    query: async (sql, params) => {
+      if (poolDebeFallar) throw new Error('DB no disponible (test)');
+      poolParams = params;
+      return [[
+        { competencia: 'CD1 · Pensamiento crítico', contenido: 'Núcleo X', indicador: 'Identifica premisas', logro: 40 }
+      ]];
+    }
+  }
+};
+
 // Parchear dependencias ANTES de requerir el controller (desestructura en carga)
 const openai = require('../../services/openai.service.js');
 let contextoEnviado = null;
 let insertParams = null;
 openai.generarAnalisisDesdeDatos = async ({ chart, context, tipoGrafico }) => {
-  contextoEnviado = { context, tipoGrafico };
+  contextoEnviado = { chart, context, tipoGrafico };
   return { analysis_text: 'ok', recommendations: [], alerts: [] };
 };
 
@@ -51,7 +70,9 @@ const req = {
       asignatura: 'TIS800',
       rol: 'Administrador',   // el cliente intenta suplantar el rol
       alumno: '20268128K',
-      alumnoNombre: 'Ana Pérez'
+      alumnoNombre: 'Ana Pérez',
+      cohorte: '2020',
+      semestre: '1'
     }
   },
   user: { id: 7, rol: 'Decano', carreraId: null, facultadId: 3 }
@@ -73,9 +94,17 @@ assert.strictEqual(contextoEnviado.context.rol, 'Decano', 'rol debe venir de req
 assert.strictEqual(contextoEnviado.context.modo, 'individual', 'alumno real => modo individual');
 assert.ok(!('alumno' in contextoEnviado.context), 'datos del alumno eliminados');
 assert.ok(!('alumnoNombre' in contextoEnviado.context), 'nombre del alumno eliminado');
-assert.strictEqual(insertParams?.promptVersion, 'v10', 'promptVersion cache debe ser v10');
+assert.strictEqual(insertParams?.promptVersion, 'v11', 'promptVersion cache debe ser v11');
 assert.strictEqual(insertParams?.model, process.env.OPENAI_MODEL || 'gpt-6.1-terra');
-console.log('✅ /ia: context.rol = "Decano" desde el JWT; rol del cliente ignorado; promptVersion v10\n');
+
+// contenidosCriticos llegó al chart de OpenAI, sanitizado y con el ID resuelto server-side
+const cc = contextoEnviado.chart?.computed?.contenidosCriticos;
+assert.ok(Array.isArray(cc) && cc.length === 1, 'computed.contenidosCriticos debe llegar a OpenAI');
+assert.deepStrictEqual(Object.keys(cc[0]).sort(), ['competencia', 'contenido', 'indicador', 'logro']);
+assert.ok(!('estudiante' in cc[0]) && !('id' in cc[0]), 'sin IDs ni datos de estudiante en computed');
+assert.ok(poolParams.includes('20268128K'), 'el ID de estudiante se resolvió server-side para la query');
+assert.ok(!JSON.stringify(cc).includes('20268128K'), 'el ID de estudiante NO viaja en computed');
+console.log('✅ /ia: context.rol = "Decano" desde el JWT; contenidosCriticos sanitizado; promptVersion v11\n');
 
 // Segundo caso: sin rol en JWT no se inventa uno
 contextoEnviado = null;
@@ -84,4 +113,14 @@ assert.ok(contextoEnviado);
 assert.ok(!('rol' in contextoEnviado.context) || contextoEnviado.context.rol == null, 'sin JWT.rol no se envía rol');
 console.log('✅ /ia: sin rol en el token no se envía rol\n');
 
-console.log('ROL EN /ia APROBADO: el contexto a OpenAI lleva el rol autenticado.');
+// Tercer caso: la consulta de contenidosCriticos falla -> el análisis continúa
+poolDebeFallar = true;
+respuesta = null;
+await generarAnalisisIA(req, res);
+assert.strictEqual(respuesta?.code, 200, 'debe responder 200 aunque contenidosCriticos falle');
+assert.ok(contextoEnviado, 'debe llamar a OpenAI igualmente');
+assert.ok(!contextoEnviado.chart?.computed?.contenidosCriticos, 'sin contenidosCriticos si la query falla');
+poolDebeFallar = false;
+console.log('✅ /ia: si contenidosCriticos falla, el análisis continúa sin él\n');
+
+console.log('ROL EN /ia APROBADO: contexto con rol autenticado, contenidosCriticos sanitizado y tolerancia a fallos.');

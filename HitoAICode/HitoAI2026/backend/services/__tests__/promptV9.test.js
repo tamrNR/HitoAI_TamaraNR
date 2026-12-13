@@ -52,13 +52,17 @@ assert.ok(sistema.includes('No afirmes causas. Si sugieres una explicación, pre
 assert.ok(!sistema.includes('No uses frases como "probablemente"'), 'la regla 5 antigua ya no está');
 console.log('✅ Regla 5 nueva (Hipótesis a revisar) presente, antigua ausente\n');
 
-// ── Reglas nuevas 11-17 ─────────────────────────────────────────────────────
+// ── Reglas nuevas 11-19 ─────────────────────────────────────────────────────
 for (const frag of [
   '11. analysis_text: máximo 140 palabras',
   'y, solo si hay algo destacable, una frase sobre lo que va bien',
-  '12. recommendations: entre 3 y 5',
+  '12. recommendations: entre 1 y 5',
   'máximo 50 palabras cada una',
   '[Corto plazo|Mediano plazo] Acción — Dónde — Metodología sugerida — Motivo (con cifra) — Responsable sugerido — Cómo verificar',
+  'Genera recomendaciones SOLO para hallazgos reales',
+  'Nunca recomiendes intervenir, revisar instrumentos ni reforzar algo cuyo logro esté sobre el umbral',
+  'Si todo está sobre el umbral, entrega una sola recomendación de seguimiento',
+  'Agrupa en una sola recomendación las competencias con el mismo hallazgo',
   '13. Elige las acciones SOLO de este catálogo',
   'reevaluación dirigida',
   '14. Si hay datos "No disponible" o evaluaciones pendientes, la primera recomendación es completar esas evaluaciones',
@@ -66,26 +70,32 @@ for (const frag of [
   'Comité Curricular (RA, indicadores, umbral y secuencia de contenidos)',
   '16. Estudiantes solo por su alias',
   '17. alerts: máximo 3, una línea cada una',
+  'No repitas lo que ya dice analysis_text',
+  'devuelve una lista vacía',
   '18. La metodología sugerida se elige SOLO de este catálogo',
   'aprendizaje basado en problemas',
   'evaluación formativa con rúbrica',
   'tutoría individual',
-  'no la presentes como causa ni como hecho',
+  'no agregues frases de validación o descargo',
   '19. En \'Dónde\' cita los contenidos o indicadores de chart.computed.contenidosCriticos',
+  'con su logro',
+  'Contenido X, indicador Y: 28 %',
   'No inventes nombres de contenidos',
   'revisar los contenidos asociados a {competencia}'
 ]) {
   assert.ok(sistema.includes(frag), `falta en prompt: ${frag.slice(0, 60)}`);
 }
-console.log('✅ Reglas 11-17 presentes\n');
+console.log('✅ Reglas 11-19 presentes\n');
 
 // ── Ejemplo few-shot actualizado ────────────────────────────────────────────
 assert.ok(sistema.includes('Ejemplo de entrada:'));
 assert.ok(sistema.includes('Ejemplo de salida:'));
 assert.ok(sistema.includes('"rol":"Jefe de Carrera"'), 'el ejemplo incluye rol');
+assert.ok(sistema.includes('"contenidosCriticos"'), 'el ejemplo de entrada incluye contenidosCriticos');
 assert.ok(sistema.includes('[Corto plazo] Completar evaluaciones pendientes'), 'la salida de ejemplo usa el formato nuevo');
 assert.ok(sistema.includes('— Dónde —'), 'el ejemplo de salida incluye el campo Dónde');
 assert.ok(sistema.includes('Evaluación formativa con rúbrica'), 'el ejemplo usa metodología del catálogo');
+assert.ok(sistema.includes('Análisis de argumentos') && sistema.includes('Identifica premisas'), 'el ejemplo cita contenido e indicador con logro');
 console.log('✅ Ejemplo few-shot actualizado\n');
 
 // ── Instrucciones por tipo de gráfico ───────────────────────────────────────
@@ -132,4 +142,4 @@ const hmRa = await capturarSistema({
 assert.ok(hmRa.includes('resultados de aprendizaje (RA)'), 'heatmap vista RA');
 console.log('✅ Heatmap: instrucciones usan computed y distinguen vista competencias/RA\n');
 
-console.log('PROMPT V9 APROBADO: reglas nuevas, bloque por tipo y ejemplo actualizado.');
+console.log('PROMPT V11 APROBADO: reglas nuevas, bloque por tipo y ejemplo actualizado.');

@@ -21,6 +21,17 @@ require.cache[connectionPath] = {
   }
 };
 
+// Stub de db/pool para contenidosCriticos.service
+const poolPath = require.resolve('../../db/pool');
+require.cache[poolPath] = {
+  id: poolPath, filename: poolPath, loaded: true,
+  exports: {
+    query: async () => [[
+      { competencia: 'CD1 · Pensamiento crítico', contenido: 'Núcleo X', indicador: 'Identifica premisas', logro: 40 }
+    ]]
+  }
+};
+
 const openai = require('../../services/openai.service.js');
 let itemsEnviados = null;
 openai.generarResumenCriticoBatch = async (items) => {
@@ -84,6 +95,12 @@ assert.strictEqual(ctx.modo, 'curso', "alumno '__CURSO__' => modo curso en expor
 assert.ok(!('alumno' in ctx), 'clave alumno eliminada');
 assert.strictEqual(insertParams?.promptVersion, 'export_v2', 'promptVersion cache debe ser export_v2');
 assert.strictEqual(insertParams?.resultadoJson?.critico, 'crítico de prueba');
-console.log('✅ /exportar: context.rol = "Jefe de Carrera" desde el JWT; modo curso con __CURSO__; promptVersion export_v2\n');
+
+// contenidosCriticos solo en el chart privado (OpenAI/caché), sanitizado
+const cc = itemsEnviados[0].chart?.computed?.contenidosCriticos;
+assert.ok(Array.isArray(cc) && cc.length === 1, 'chart privado debe llevar computed.contenidosCriticos');
+assert.deepStrictEqual(Object.keys(cc[0]).sort(), ['competencia', 'contenido', 'indicador', 'logro']);
+assert.ok(!JSON.stringify(cc).includes('20268128K'), 'sin datos de estudiante en computed');
+console.log('✅ /exportar: context.rol = "Jefe de Carrera" desde el JWT; modo curso con __CURSO__; contenidosCriticos solo en chart privado; promptVersion export_v2\n');
 
 console.log('ROL EN EXPORT APROBADO: cada item del batch lleva el rol autenticado y modo curso correcto.');

@@ -1,4 +1,5 @@
 const { computeMetrics } = require('../services/metrics.service');
+const { obtenerContenidosCriticos, competenciasMasDebilesDeChart } = require('../services/contenidosCriticos.service');
 const { buildFiltrosHash } = require('../utils/hash.util');
 const { findByHash, insertAnalisis } = require('../services/aiAnalisis.repository');
 const { generarResumenCriticoBatch } = require('../services/openai.service');
@@ -145,6 +146,23 @@ exports.generarReporteAnalitica = async (req, res) => {
       const metrics = computeMetrics({ chart: chartPrivadoBase, tipoGrafico, umbral: context.umbral ?? chart?.extra?.umbral });
       const chartEnriched = { ...chart, computed: metrics };
       const chartPrivado = { ...chartPrivadoBase, computed: metrics };
+
+      // Contenidos críticos solo para el payload privado (OpenAI/caché), nunca
+      // para el chart del PDF ni con columnas de estudiante. Si falla, se sigue.
+      try {
+        const contenidosCriticos = await obtenerContenidosCriticos({
+          asignaturaId: contextConRol?.asignatura ?? contextConRol?.asignaturaId,
+          anio: contextConRol?.anio ?? contextConRol?.cohorte ?? contextConRol?.year,
+          semestre: contextConRol?.semestre ?? contextConRol?.sem,
+          competencias: competenciasMasDebilesDeChart({ ...chartPrivado, computed: metrics }),
+          estudianteId: context.modo === 'individual' ? contextConRol?.alumno : null
+        });
+        if (contenidosCriticos.length) {
+          chartPrivado.computed = { ...(chartPrivado.computed || {}), contenidosCriticos };
+        }
+      } catch (e) {
+        console.warn('[ReporteExport] contenidosCriticos no disponible:', e?.message || e);
+      }
 
       const alcance = {
         rol: req.user?.rol || null,

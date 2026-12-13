@@ -1,6 +1,7 @@
 // controllers/analisisIA.controller.js
 const { generarAnalisisDesdeDatos } = require('../services/openai.service');
 const { computeMetrics } = require('../services/metrics.service');
+const { obtenerContenidosCriticos, competenciasMasDebilesDeChart } = require('../services/contenidosCriticos.service');
 const { buildFiltrosHash } = require('../utils/hash.util');
 const { findByHash, findById, insertAnalisis, updateError } = require('../services/aiAnalisis.repository');
 const { sanitizarContexto } = require('../utils/sanitizarContexto');
@@ -43,7 +44,7 @@ async function generarAnalisisIA(req, res) {
       else tipoGrafico = 'barras';
     }
 
-    const promptVersion = 'v10';
+    const promptVersion = 'v11';
 
     // Eliminar datos personales del alumno antes de hash, OpenAI y ai_analisis.
     // El rol sale del JWT (req.user), nunca del cliente.
@@ -56,6 +57,24 @@ async function generarAnalisisIA(req, res) {
     // Enriquecer con métricas
     const metrics = computeMetrics({ chart: chartSanitizado, tipoGrafico, umbral: context?.umbral });
     const chartEnriched = { ...chartSanitizado, computed: metrics };
+
+    // Contenidos críticos (top-2 indicadores por competencia débil). Solo datos
+    // curriculares: nunca columnas de estudiante. Si falla, se continúa sin ellos.
+    try {
+      const contenidosCriticos = await obtenerContenidosCriticos({
+        asignaturaId: context?.asignatura ?? context?.asignaturaId,
+        anio: context?.anio ?? context?.cohorte ?? context?.year,
+        semestre: context?.semestre ?? context?.sem,
+        competencias: competenciasMasDebilesDeChart(chartEnriched),
+        // El ID de estudiante se resuelve server-side y NUNCA entra a computed/OpenAI
+        estudianteId: contextSanitizado.modo === 'individual' ? context?.alumno : null
+      });
+      if (contenidosCriticos.length) {
+        chartEnriched.computed = { ...(chartEnriched.computed || {}), contenidosCriticos };
+      }
+    } catch (e) {
+      console.warn('[AnalisisIA] contenidosCriticos no disponible:', e?.message || e);
+    }
 
     // Sin ningún dato evaluado: no se llama a OpenAI (ahorra costo y evita texto inventado)
     const etiquetas = Array.isArray(chartSanitizado?.x?.values) ? chartSanitizado.x.values : [];
@@ -168,7 +187,7 @@ async function generarAnalisisIA(req, res) {
         else if (Array.isArray(chart?.series) && chart.series.length >= 2) tipoGrafico = 'barras';
         else tipoGrafico = 'barras';
       }
-      const promptVersion = 'v10';
+      const promptVersion = 'v11';
       const chart = sanitizarChart(body.chart || {}, tipoGrafico);
       const metrics = computeMetrics({ chart, tipoGrafico, umbral: context.umbral });
       const chartEnriched = { ...chart, computed: metrics };

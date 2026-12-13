@@ -18,8 +18,8 @@
 const pool = require('../db/pool');
 
 const MAX_POR_COLUMNA = 2;
-const MAX_TOTAL = 6;
-const MAX_COLUMNAS_DEBILES = 3;
+const MAX_TOTAL = 8;
+const MAX_COLUMNAS_DEBILES = 4;
 const MAX_CASOS_ALUMNO = 3;
 const MAX_DESCRIPCION = 150;
 

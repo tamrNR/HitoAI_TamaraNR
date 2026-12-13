@@ -112,6 +112,29 @@ const TIPOS_CON_BRECHAS = new Set(['radar', 'barras', 'lineas', 'evolucion', 'bu
 const SERIES_LOGRO_BARRAS = new Set(['alumno', 'promedio general', 'promedio']);
 const MAX_BRECHAS_PERIODO = 120;
 
+// Criticidad determinista por brecha (la IA nunca la decide):
+//   critica   >= 20 puntos bajo el umbral
+//   moderada  10 a < 20
+//   leve      < 10
+//   sinBrecha brecha <= 0 (logro sobre el umbral)
+// Sin umbral no hay brechas => no hay criticidad.
+function nivelCriticidad(brecha) {
+  const b = Number(brecha);
+  if (!Number.isFinite(b) || b <= 0) return 'sinBrecha';
+  if (b >= 20) return 'critica';
+  if (b >= 10) return 'moderada';
+  return 'leve';
+}
+
+function resumenCriticidad(brechas = []) {
+  const r = { critica: 0, moderada: 0, leve: 0, sinBrecha: 0 };
+  for (const b of brechas) {
+    const n = nivelCriticidad(b?.brecha);
+    if (n in r) r[n] += 1;
+  }
+  return r;
+}
+
 function calcularBrechas(chart, tipoGrafico, umbral) {
   const u = toNum(umbral);
   if (Number.isNaN(u) || !TIPOS_CON_BRECHAS.has(tipoGrafico)) return [];
@@ -128,10 +151,12 @@ function calcularBrechas(chart, tipoGrafico, umbral) {
     xVals.forEach((etiqueta, i) => {
       const logro = toNum(values[i]);
       if (Number.isNaN(logro)) return;
+      const brecha = +(u - logro).toFixed(1);
       out.push({
         serie: nombre,
         etiqueta: esPeriodo ? `${nombre} – ${etiqueta}` : etiqueta,
-        brecha: +(u - logro).toFixed(1)
+        brecha,
+        criticidad: nivelCriticidad(brecha)
       });
     });
   };
@@ -160,6 +185,11 @@ function calcularBrechas(chart, tipoGrafico, umbral) {
 // Solo se calcula si hay umbral válido; sin umbral no se emite ninguna de estas claves.
 const MAX_CASOS_CRITICOS = 10;
 const MAX_COLUMNAS_DEBILES = 3;
+const MAX_PATRONES_CURSO = 5;
+const MAX_PATRONES_INDIVIDUAL = 10;
+// Problema de curso: >= 50% de los alumnos con datos bajo el umbral Y >= 3.
+const PATRON_CURSO_PCT = 0.5;
+const PATRON_CURSO_MIN = 3;
 
 function celdaConDatos(fila, columna) {
   const celda = fila?.valores?.[columna];
@@ -196,13 +226,44 @@ function calcularMetricasHeatmap(chart, umbral) {
   out.casosCriticos = casos.slice(0, MAX_CASOS_CRITICOS);
 
   // (b) Por columna: cuántos alumnos quedan bajo el umbral
+  const conDatosPorColumna = new Map();
+  const bajoPorColumna = new Map();
+  for (const col of columnas) {
+    let conDatos = 0;
+    let bajo = 0;
+    for (const f of filasAlumno) {
+      const logro = celdaConDatos(f, col);
+      if (Number.isNaN(logro)) continue;
+      conDatos += 1;
+      if (logro < u) bajo += 1;
+    }
+    conDatosPorColumna.set(col, conDatos);
+    bajoPorColumna.set(col, bajo);
+  }
   out.bajoUmbralPorColumna = columnas.map(col => ({
     columna: col,
-    cantidad: filasAlumno.reduce((acc, f) => {
-      const logro = celdaConDatos(f, col);
-      return acc + (!Number.isNaN(logro) && logro < u ? 1 : 0);
-    }, 0)
+    cantidad: bajoPorColumna.get(col)
   }));
+
+  // (b2) Patrones: problema de curso (muchos alumnos en una columna) vs
+  // problema individual (un alumno en varias columnas).
+  const columnasProblemaCurso = columnas.filter(col => {
+    const conDatos = conDatosPorColumna.get(col) || 0;
+    const bajo = bajoPorColumna.get(col) || 0;
+    return bajo >= PATRON_CURSO_MIN && conDatos > 0 && bajo / conDatos >= PATRON_CURSO_PCT;
+  }).slice(0, MAX_PATRONES_CURSO);
+  const celdasPorAlumno = new Map();
+  for (const c of casos) {
+    celdasPorAlumno.set(c.estudiante, (celdasPorAlumno.get(c.estudiante) || 0) + 1);
+  }
+  const estudiantesProblemaGeneral = [...celdasPorAlumno.entries()]
+    .filter(([, n]) => n >= 2)
+    .map(([alias]) => alias)
+    .slice(0, MAX_PATRONES_INDIVIDUAL);
+  out.patronesHeatmap = {
+    columnasProblemaCurso,
+    estudiantesProblemaGeneral
+  };
 
   // (c) Las columnas más débiles según la fila de la asignatura
   const filaAsignatura = filas.find(f => String(f?.tipo).toLowerCase() === 'asignatura');
@@ -218,6 +279,54 @@ function calcularMetricasHeatmap(chart, umbral) {
     if (debiles.length) out.columnasMasDebiles = debiles;
   }
 
+  return out;
+}
+
+// Tendencias por serie para gráficos de períodos (lineas/evolucion).
+// X = períodos, cada serie = competencia. Ignora null/''; necesita >= 2 datos.
+// tendencia: delta total > +2 mejora, < -2 empeora, resto estable.
+// mayorCaida: mayor diferencia negativa entre períodos consecutivos con datos.
+const TENDENCIA_EPSILON = 2;
+
+function calcularTendencias(chart) {
+  const xVals = Array.isArray(chart?.x?.values) ? chart.x.values
+    : (Array.isArray(chart?.x?.labels) ? chart.x.labels : []);
+  const series = Array.isArray(chart?.series) ? chart.series : [];
+  const out = [];
+
+  for (const s of series) {
+    const values = Array.isArray(s?.values) ? s.values
+      : (Array.isArray(s?.data) ? s.data : []);
+    const puntos = [];
+    xVals.forEach((periodo, i) => {
+      const v = toNum(values[i]);
+      if (!Number.isNaN(v)) puntos.push({ periodo, valor: v });
+    });
+    if (puntos.length < 2) continue;
+
+    const primerValor = puntos[0].valor;
+    const ultimoValor = puntos[puntos.length - 1].valor;
+    const delta = +(ultimoValor - primerValor).toFixed(1);
+    const tendencia = delta > TENDENCIA_EPSILON ? 'mejora'
+      : delta < -TENDENCIA_EPSILON ? 'empeora' : 'estable';
+
+    let mayorCaida = null;
+    for (let i = 1; i < puntos.length; i++) {
+      const d = +(puntos[i].valor - puntos[i - 1].valor).toFixed(1);
+      if (d < 0 && (!mayorCaida || d < mayorCaida.delta)) {
+        mayorCaida = { periodo: puntos[i].periodo, delta: d };
+      }
+    }
+
+    out.push({
+      serie: s?.name || 'Serie',
+      primerValor,
+      ultimoValor,
+      delta,
+      tendencia,
+      ...(mayorCaida ? { mayorCaida } : {})
+    });
+  }
   return out;
 }
 
@@ -237,29 +346,37 @@ function calcularSinDatos(chart) {
 function computeMetrics({ chart, tipoGrafico, umbral }) {
   try {
     if (!chart || !tipoGrafico) return {};
+    const conResumenCriticidad = (metrics) => {
+      if (Array.isArray(metrics.brechas) && metrics.brechas.length) {
+        metrics.resumenCriticidad = resumenCriticidad(metrics.brechas);
+      }
+      return metrics;
+    };
     if (tipoGrafico === 'radar' || tipoGrafico === 'barras') {
       const metrics = computeMetricsForXY(chart);
       metrics.brechas = calcularBrechas(chart, tipoGrafico, umbral);
-      return metrics;
+      return conResumenCriticidad(metrics);
     }
     if (tipoGrafico === 'burbujas') {
       const metrics = computeMetricsForBubbles(chart);
       metrics.brechas = calcularBrechas(chart, tipoGrafico, umbral);
       const sd = calcularSinDatos(chart);
       if (sd.length) metrics.sinDatos = sd;
-      return metrics;
+      return conResumenCriticidad(metrics);
     }
     if (tipoGrafico === 'heatmap') {
       const out = { brechas: calcularBrechas(chart, tipoGrafico, umbral) };
       const sd = calcularSinDatos(chart);
       if (sd.length) out.sinDatos = sd;
-      return { ...out, ...calcularMetricasHeatmap(chart, umbral) };
+      return conResumenCriticidad({ ...out, ...calcularMetricasHeatmap(chart, umbral) });
     }
     if (tipoGrafico === 'lineas' || tipoGrafico === 'evolucion') {
       const out = { brechas: calcularBrechas(chart, tipoGrafico, umbral) };
       const sd = calcularSinDatos(chart);
       if (sd.length) out.sinDatos = sd;
-      return out;
+      const tendencias = calcularTendencias(chart);
+      if (tendencias.length) out.tendencias = tendencias;
+      return conResumenCriticidad(out);
     }
     return {};
   } catch (e) {

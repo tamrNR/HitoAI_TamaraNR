@@ -1,11 +1,11 @@
 // ===============================
-// Prompt export_v2 (resumen crítico PDF): reglas y formato
+// Prompt export_v3 (resumen crítico PDF): reglas y formato
 // ===============================
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
 import { generarResumenCriticoBatch } from '../openai.service.js';
 
-console.log('Ejecutando: prompt export_v2 del resumen crítico...\n');
+console.log('Ejecutando: prompt export_v3 del resumen crítico...\n');
 
 let system = null;
 let user = null;
@@ -32,9 +32,12 @@ assert.ok(system, 'debió capturar el system prompt');
 // Extensión acotada
 assert.ok(system.includes('máximo 1 frase y unas 25 palabras por campo'), 'límite de extensión');
 
-// Contenido de los campos
-assert.ok(system.includes('"critico": la competencia o el RA más débil, con su cifra y el umbral si existe'));
+// Contenido de los campos (export_v3: criticidad y tendencias)
+assert.ok(system.includes('"critico": la competencia, RA o caso más débil según chart.computed.criticidad'));
+assert.ok(system.includes('o la mayor brecha bajo el umbral si no existe'));
 assert.ok(system.includes('"solucion": una acción concreta del catálogo'));
+assert.ok(system.includes('chart.computed.tendencias'), 'solucion puede citar tendencia en períodos');
+assert.ok(system.includes('gráficos de períodos (líneas, evolución)'));
 
 // Catálogo de acciones
 for (const accion of [
@@ -52,8 +55,8 @@ assert.ok(system.includes('No disponible: sin evaluaciones suficientes'));
 assert.ok(system.includes('Completar las evaluaciones pendientes'));
 assert.ok(system.includes('dirigida al rol de context.rol'), 'solucion dirigida al rol');
 
-// El prompt antiguo ya no está
-assert.ok(!system.includes('la métrica o competencia más débil encontrada'), 'prompt export_v1 reemplazado');
+// El prompt export_v2 ya no está
+assert.ok(!system.includes('la competencia o el RA más débil, con su cifra'), 'export_v2 reemplazado');
 
 // El payload user lleva items con chart y context sanitizados
 const payload = JSON.parse(user);
@@ -62,5 +65,5 @@ assert.strictEqual(payload.items[0].id, 'chart_barras');
 assert.strictEqual(payload.items[0].context.rol, 'Jefe de Carrera');
 assert.strictEqual(payload.items[0].context.modo, 'curso');
 
-console.log('✅ export_v2: campos, catálogo, honestidad y fallback sin datos presentes\n');
-console.log('PROMPT EXPORT_V2 APROBADO.');
+console.log('✅ export_v3: campos, criticidad, tendencias, catálogo, honestidad y fallback sin datos presentes\n');
+console.log('PROMPT EXPORT_V3 APROBADO.');

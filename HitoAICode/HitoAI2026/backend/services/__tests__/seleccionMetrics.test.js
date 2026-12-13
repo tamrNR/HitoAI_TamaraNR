@@ -71,10 +71,16 @@ assert.deepStrictEqual(
   esperadoBurbujas
 );
 
-// Caso 4: lineas (devuelve solo brechas; sin umbral => [])
+// Caso 4: lineas (brechas sin umbral => []; tendencias por serie con >=2 datos)
 assert.deepStrictEqual(
   computeMetrics({ chart: chartXY, tipoGrafico: 'lineas' }),
-  { brechas: [] }
+  {
+    brechas: [],
+    tendencias: [
+      { serie: 'Alumno', primerValor: 80, ultimoValor: 70, delta: -10, tendencia: 'empeora', mayorCaida: { periodo: 'CD2', delta: -10 } },
+      { serie: 'Promedio', primerValor: 75, ultimoValor: 65, delta: -10, tendencia: 'empeora', mayorCaida: { periodo: 'CD2', delta: -10 } }
+    ]
+  }
 );
 
 // Caso 5: tipoGrafico undefined

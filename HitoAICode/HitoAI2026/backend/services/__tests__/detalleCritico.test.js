@@ -70,8 +70,8 @@ let grupos = construirGruposDetalle({
 assert.strictEqual(grupos.length, 1);
 assert.strictEqual(grupos[0].ambito, 'competencia');
 assert.strictEqual(grupos[0].estudianteId, '20268128K');
-assert.deepStrictEqual(grupos[0].columnas.map(c => c.clave), ['CG2', 'CP1', 'CS'],
-  'solo competencias bajo el umbral (brecha>0), ordenadas por peor logro');
+assert.deepStrictEqual(grupos[0].columnas.map(c => c.clave), ['CG2', 'CP1', 'CS', 'CD1'],
+  'solo competencias bajo el umbral (brecha>0), hasta 4, ordenadas por peor logro');
 console.log('✅ Grupos barras: solo bajo umbral, modo individual con estudianteId\n');
 
 // Modo curso: sin estudianteId
@@ -81,11 +81,11 @@ grupos = construirGruposDetalle({
 assert.strictEqual(grupos[0].estudianteId, null);
 console.log('✅ Grupos barras modo curso: sin filtro de estudiante\n');
 
-// Sin umbral (sin brechas): toma las 3 peores aunque no haya umbral
+// Sin umbral (sin brechas): toma las 4 peores aunque no haya umbral
 grupos = construirGruposDetalle({
   chart: chartBarras, computed: {}, tipoGrafico: 'barras', modo: 'curso'
 });
-assert.deepStrictEqual(grupos[0].columnas.map(c => c.clave), ['CG2', 'CP1', 'CS']);
+assert.deepStrictEqual(grupos[0].columnas.map(c => c.clave), ['CG2', 'CP1', 'CS', 'CD1']);
 console.log('✅ Sin umbral: igual toma las 3 peores\n');
 
 // ── construirGruposDetalle: heatmap con casosCriticos ─────────────────────
@@ -150,8 +150,8 @@ assert.ok(!salida.some(i => i.estudiante === 'Estudiante 2'), 'homónimo ambiguo
 // Grupo de columnas (curso): CD2 con 3 indicadores -> 2
 const itemsCurso = salida.filter(i => !i.estudiante);
 assert.strictEqual(itemsCurso.length, 2, 'máximo 2 por columna también a nivel curso');
-// Total <= 6
-assert.ok(salida.length <= 6);
+// Total <= 8
+assert.ok(salida.length <= 8);
 // Nivel individual: peor_obtenido=1 -> 'En desarrollo' (sin prefijo)
 const indA = salida.find(i => i.indicador === 'Ind A' && i.estudiante === 'Estudiante 1');
 assert.strictEqual(indA?.nivelRubrica, 'En desarrollo');

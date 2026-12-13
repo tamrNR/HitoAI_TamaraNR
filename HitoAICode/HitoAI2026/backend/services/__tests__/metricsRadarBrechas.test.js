@@ -17,11 +17,11 @@ const chart = {
 };
 const m = computeMetrics({ chart, tipoGrafico: 'radar', umbral: 75 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'Alumno',   etiqueta: 'CD1', brecha: 3  },
-  { serie: 'Alumno',   etiqueta: 'CD3', brecha: 15 },
-  { serie: 'Promedio', etiqueta: 'CD1', brecha: -5 },
-  { serie: 'Promedio', etiqueta: 'CD2', brecha: 5  },
-  { serie: 'Promedio', etiqueta: 'CD3', brecha: 20 }
+  { serie: 'Alumno',   etiqueta: 'CD1', brecha: 3,  criticidad: 'leve' },
+  { serie: 'Alumno',   etiqueta: 'CD3', brecha: 15, criticidad: 'moderada' },
+  { serie: 'Promedio', etiqueta: 'CD1', brecha: -5, criticidad: 'sinBrecha' },
+  { serie: 'Promedio', etiqueta: 'CD2', brecha: 5,  criticidad: 'leve' },
+  { serie: 'Promedio', etiqueta: 'CD3', brecha: 20, criticidad: 'critica' }
 ]);
 console.log('✅ Caso 1 aprobado: brecha por serie, umbral por parámetro, null omitido, sobre umbral da negativo\n');
 
@@ -33,11 +33,11 @@ console.log('✅ Caso 2 aprobado: sin umbral numérico => brechas []\n');
 // Caso 3 — barras también lleva brechas (umbral - logro por serie)
 const mb = computeMetrics({ chart, tipoGrafico: 'barras', umbral: 75 });
 assert.deepStrictEqual(mb.brechas, [
-  { serie: 'Alumno',   etiqueta: 'CD1', brecha: 3  },
-  { serie: 'Alumno',   etiqueta: 'CD3', brecha: 15 },
-  { serie: 'Promedio', etiqueta: 'CD1', brecha: -5 },
-  { serie: 'Promedio', etiqueta: 'CD2', brecha: 5  },
-  { serie: 'Promedio', etiqueta: 'CD3', brecha: 20 }
+  { serie: 'Alumno',   etiqueta: 'CD1', brecha: 3,  criticidad: 'leve' },
+  { serie: 'Alumno',   etiqueta: 'CD3', brecha: 15, criticidad: 'moderada' },
+  { serie: 'Promedio', etiqueta: 'CD1', brecha: -5, criticidad: 'sinBrecha' },
+  { serie: 'Promedio', etiqueta: 'CD2', brecha: 5,  criticidad: 'leve' },
+  { serie: 'Promedio', etiqueta: 'CD3', brecha: 20, criticidad: 'critica' }
 ]);
 console.log('✅ Caso 3 aprobado: barras incluye brechas por serie\n');
 

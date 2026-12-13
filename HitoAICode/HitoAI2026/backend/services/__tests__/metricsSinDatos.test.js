@@ -16,7 +16,7 @@ let m = computeMetrics({
   umbral: 50
 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'CP2', etiqueta: 'CP2 – Semestre 2', brecha: 10 }
+  { serie: 'CP2', etiqueta: 'CP2 – Semestre 2', brecha: 10, criticidad: 'moderada' }
 ]);
 assert.deepStrictEqual(m.sinDatos, ['Semestre 1']);
 console.log('✅ Caso 1 aprobado: lineas omite null en brechas y reporta sinDatos\n');
@@ -32,7 +32,7 @@ m = computeMetrics({
 });
 assert.deepStrictEqual(m.sinDatos, ['E1']);
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'CS', etiqueta: 'CS – E2', brecha: -20 }
+  { serie: 'CS', etiqueta: 'CS – E2', brecha: -20, criticidad: 'sinBrecha' }
 ]);
 console.log('✅ Caso 2 aprobado: evolucion reporta sinDatos por evaluación\n');
 
@@ -50,7 +50,7 @@ m = computeMetrics({
 });
 assert.deepStrictEqual(m.sinDatos, ['CP2']);
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'Logro (%)', etiqueta: 'CD1', brecha: 15 }
+  { serie: 'Logro (%)', etiqueta: 'CD1', brecha: 15, criticidad: 'moderada' }
 ]);
 console.log('✅ Caso 3 aprobado: burbujas con sinDatos cuando todas las series faltan\n');
 

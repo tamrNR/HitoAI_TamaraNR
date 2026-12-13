@@ -102,7 +102,7 @@ const ctx = itemsEnviados[0].context;
 assert.strictEqual(ctx.rol, 'Jefe de Carrera', 'rol debe venir de req.user, no del body');
 assert.strictEqual(ctx.modo, 'curso', "alumno '__CURSO__' => modo curso en export");
 assert.ok(!('alumno' in ctx), 'clave alumno eliminada');
-assert.strictEqual(insertParams?.promptVersion, 'export_v2', 'promptVersion cache debe ser export_v2');
+assert.strictEqual(insertParams?.promptVersion, 'export_v3', 'promptVersion cache debe ser export_v3');
 assert.strictEqual(insertParams?.resultadoJson?.critico, 'crítico de prueba');
 
 // detalleCritico solo en el chart privado (OpenAI/caché), sanitizado
@@ -110,6 +110,6 @@ const dc = itemsEnviados[0].chart?.computed?.detalleCritico;
 assert.ok(Array.isArray(dc) && dc.length === 1, 'chart privado debe llevar computed.detalleCritico');
 assert.ok(dc[0].evaluacion && 'nivelRubrica' in dc[0] && 'orden' in dc[0], 'detalle completo');
 assert.ok(!JSON.stringify(dc).includes('20268128K'), 'sin datos de estudiante en computed');
-console.log('✅ /exportar: context.rol = "Jefe de Carrera" desde el JWT; modo curso con __CURSO__; detalleCritico solo en chart privado; promptVersion export_v2\n');
+console.log('✅ /exportar: context.rol = "Jefe de Carrera" desde el JWT; modo curso con __CURSO__; detalleCritico solo en chart privado; promptVersion export_v3\n');
 
 console.log('ROL EN EXPORT APROBADO: cada item del batch lleva el rol autenticado y modo curso correcto.');

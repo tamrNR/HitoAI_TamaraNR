@@ -16,8 +16,8 @@ let m = computeMetrics({
   umbral: 80
 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'Alumno', etiqueta: 'CD1', brecha: 10 },
-  { serie: 'Alumno', etiqueta: 'CD2', brecha: -10 }
+  { serie: 'Alumno', etiqueta: 'CD1', brecha: 10, criticidad: 'moderada' },
+  { serie: 'Alumno', etiqueta: 'CD2', brecha: -10, criticidad: 'sinBrecha' }
 ]);
 console.log('✅ Caso 1 aprobado: radar con brechas por serie\n');
 
@@ -31,7 +31,7 @@ m = computeMetrics({
   umbral: 75
 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'Promedio', etiqueta: 'CD1', brecha: 15 }
+  { serie: 'Promedio', etiqueta: 'CD1', brecha: 15, criticidad: 'moderada' }
 ]);
 console.log('✅ Caso 2 aprobado: barras con brechas\n');
 
@@ -48,10 +48,10 @@ m = computeMetrics({
   umbral: 75
 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'CD1', etiqueta: 'CD1 – 2024-1', brecha: 25 },
-  { serie: 'CD1', etiqueta: 'CD1 – 2024-2', brecha: 5 },
-  { serie: 'CD2', etiqueta: 'CD2 – 2024-2', brecha: -5 },
-  { serie: 'CD2', etiqueta: 'CD2 – 2024-1', brecha: -15 }
+  { serie: 'CD1', etiqueta: 'CD1 – 2024-1', brecha: 25, criticidad: 'critica' },
+  { serie: 'CD1', etiqueta: 'CD1 – 2024-2', brecha: 5, criticidad: 'leve' },
+  { serie: 'CD2', etiqueta: 'CD2 – 2024-2', brecha: -5, criticidad: 'sinBrecha' },
+  { serie: 'CD2', etiqueta: 'CD2 – 2024-1', brecha: -15, criticidad: 'sinBrecha' }
 ]);
 console.log('✅ Caso 3 aprobado: lineas con etiqueta serie–periodo y orden por brecha\n');
 
@@ -92,8 +92,8 @@ m = computeMetrics({
   umbral: 70
 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'CD3', etiqueta: 'CD3 – E1', brecha: 30 },
-  { serie: 'CD3', etiqueta: 'CD3 – E2', brecha: -15 }
+  { serie: 'CD3', etiqueta: 'CD3 – E1', brecha: 30, criticidad: 'critica' },
+  { serie: 'CD3', etiqueta: 'CD3 – E2', brecha: -15, criticidad: 'sinBrecha' }
 ]);
 console.log('✅ Caso 5 aprobado: evolucion con brechas por evaluación\n');
 
@@ -110,8 +110,8 @@ m = computeMetrics({
   umbral: 75
 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'Logro (%)', etiqueta: 'CD1', brecha: 5 },
-  { serie: 'Logro (%)', etiqueta: 'CD2', brecha: -20 }
+  { serie: 'Logro (%)', etiqueta: 'CD1', brecha: 5, criticidad: 'leve' },
+  { serie: 'Logro (%)', etiqueta: 'CD2', brecha: -20, criticidad: 'sinBrecha' }
 ]);
 console.log('✅ Caso 6 aprobado: burbujas usa solo la serie de logro\n');
 
@@ -142,9 +142,9 @@ m = computeMetrics({
   umbral: 75
 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'Logro Promedio (%)', etiqueta: 'TIS800', brecha: 3 },
-  { serie: 'Logro Promedio (%)', etiqueta: 'Estudiante 1', brecha: -5 },
-  { serie: 'Logro Promedio (%)', etiqueta: 'Estudiante 2', brecha: 10 }
+  { serie: 'Logro Promedio (%)', etiqueta: 'TIS800', brecha: 3, criticidad: 'leve' },
+  { serie: 'Logro Promedio (%)', etiqueta: 'Estudiante 1', brecha: -5, criticidad: 'sinBrecha' },
+  { serie: 'Logro Promedio (%)', etiqueta: 'Estudiante 2', brecha: 10, criticidad: 'moderada' }
 ]);
 console.log('✅ Caso 8 aprobado: tramos excluido, heatmap con brechas y etiquetas anonimizadas\n');
 
@@ -172,8 +172,8 @@ m = computeMetrics({
   umbral: 52
 });
 assert.deepStrictEqual(m.brechas, [
-  { serie: 'Alumno', etiqueta: 'CD1', brecha: 2 },
-  { serie: 'Promedio General', etiqueta: 'CD1', brecha: -18 }
+  { serie: 'Alumno', etiqueta: 'CD1', brecha: 2, criticidad: 'leve' },
+  { serie: 'Promedio General', etiqueta: 'CD1', brecha: -18, criticidad: 'sinBrecha' }
 ]);
 console.log('✅ Caso 8b aprobado: barras curso sin brecha, barras alumno solo series de logro\n');
 

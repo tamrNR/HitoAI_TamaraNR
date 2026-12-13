@@ -1578,7 +1578,10 @@ export class AnEspecificoComponent implements OnInit, OnDestroy {
         extra: {
           totalAlumnos,
           totalCompetencias: competencias.length,
-          resumen: logroPromedioPorFila
+          resumen: logroPromedioPorFila,
+          // Matriz completa (filas anonimizadas en backend) para casos críticos
+          items: this.heatmapData,
+          vista: this.vistaHeatmap
         }
       };
     } else if (this.tipoGrafico === 'lineas' && this.lineChartData?.labels && this.lineChartData?.datasets) {

@@ -1572,7 +1572,11 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
         tipoGrafico: 'heatmap',
         chart: {
           chartTitle: 'Mapa de Calor del Curso',
-          extra: { items: this.heatmapDataRaw }
+          extra: {
+            items: this.heatmapDataRaw,
+            umbral: this.umbralActual,
+            vista: 'competencias'
+          }
         },
         context
       });

@@ -25,6 +25,10 @@ const MAX_DESCRIPCION = 150;
 
 // ── Helpers puros ──────────────────────────────────────────────────────────
 
+function toNumLocal(v) {
+  return (v === null || v === undefined || v === '') ? NaN : Number(v);
+}
+
 function normTexto(s) {
   return String(s || '')
     .normalize('NFD').replace(/[̀-ͯ]/g, '') // combining diacritical marks
@@ -80,6 +84,21 @@ function columnasDebilesDeChart(chart, computed, tipoGrafico) {
     return debiles.slice(0, MAX_COLUMNAS_DEBILES);
   }
   if (tipoGrafico === 'heatmap' || vista || tipoGrafico === 'tramos') return [];
+
+  // lineas/evolucion: ejes invertidos — X = períodos, cada SERIE es una
+  // competencia. Las debilidades se ranking por el último valor no nulo.
+  if (tipoGrafico === 'lineas' || tipoGrafico === 'evolucion') {
+    const pares = (Array.isArray(chart?.series) ? chart.series : [])
+      .map(s => {
+        const values = Array.isArray(s?.values) ? s.values
+          : (Array.isArray(s?.data) ? s.data : []);
+        const nums = values.map(toNumLocal).filter(n => !Number.isNaN(n));
+        return { clave: codigoCompetencia(s?.name), logro: nums.length ? nums[nums.length - 1] : NaN };
+      })
+      .filter(p => p.clave && Number.isFinite(p.logro));
+    pares.sort((a, b) => a.logro - b.logro);
+    return pares.slice(0, MAX_COLUMNAS_DEBILES).map(p => ({ clave: p.clave, ambito: 'competencia' }));
+  }
 
   const labels = Array.isArray(chart?.x?.values) ? chart.x.values
     : (Array.isArray(chart?.x?.labels) ? chart.x.labels : []);
@@ -156,10 +175,17 @@ function construirGruposDetalle({ chart, computed, tipoGrafico, modo, estudiante
 
   const cols = columnasDebilesDeChart(chart, computed, tipoGrafico);
   if (!cols.length) return grupos;
+  // En evolucion el eje X son nombres de evaluación: se usa la última como
+  // filtro preferente de indicadores (con fallback a todas las evaluaciones).
+  const xVals = Array.isArray(chart?.x?.values) ? chart.x.values
+    : (Array.isArray(chart?.x?.labels) ? chart.x.labels : []);
+  const evaluacionNombre = tipoGrafico === 'evolucion' && xVals.length
+    ? String(xVals[xVals.length - 1]) : null;
   grupos.push({
     ambito: cols[0].ambito,
     estudianteId: modo === 'individual' && estudianteId ? estudianteId : null,
     alias: null,
+    evaluacionNombre,
     columnas: cols.map(c => ({ clave: c.clave }))
   });
   return grupos;
@@ -222,7 +248,7 @@ async function resolverIdsPorAlias(chart, aliases, asignaturaId) {
   return mapa;
 }
 
-function sqlDetalle(ambito, nClaves, conAnio, conSemestre, conEstudiante) {
+function sqlDetalle(ambito, nClaves, conAnio, conSemestre, conEstudiante, conEvaluacion) {
   const colExpr = ambito === 'ra' ? 'ra.ID_RA' : 'c.ID_Competencia';
   const colLabel = ambito === 'ra' ? 'ra.Nombre' : "CONCAT(c.ID_Competencia, ' · ', TRIM(c.Nombre))";
   const joinCol = ambito === 'ra'
@@ -239,6 +265,10 @@ function sqlDetalle(ambito, nClaves, conAnio, conSemestre, conEstudiante) {
   if (conAnio) filtros.push('insc.Anio = ?');
   if (conSemestre) filtros.push('insc.Semestre = ?');
   if (conEstudiante) filtros.push('insc.estudiante_ID_Estudiante = ?');
+  if (conEvaluacion) filtros.push('evf.Nombre = ?');
+  const joinEvaluacion = conEvaluacion
+    ? 'JOIN evaluacion evf ON evf.ID_Evaluacion = ap.evaluacion_ID_Evaluacion'
+    : '';
 
   return `
     WITH base AS (
@@ -256,6 +286,7 @@ function sqlDetalle(ambito, nClaves, conAnio, conSemestre, conEstudiante) {
       JOIN indicador   ind  ON ind.ID_Indicador   = ap.indicador_ID_Indicador
       JOIN contenido   cont ON cont.ID_Contenido  = ind.contenido_ID_Contenido
       ${joinCol}
+      ${joinEvaluacion}
       WHERE ${filtros.join('\n        AND ')}
     ),
     por_eval AS (
@@ -359,17 +390,28 @@ async function obtenerDetalleCritico({ asignaturaId, anio, semestre, chartCrudo,
 
     const conAnio = anio !== undefined && anio !== null && anio !== '';
     const conSemestre = semestre !== undefined && semestre !== null && semestre !== '';
-    const params = [asignaturaId, ...claves];
-    if (conAnio) params.push(anio);
-    if (conSemestre) params.push(semestre);
-    if (estudianteId) params.push(estudianteId);
+    const evalNombre = grupo.evaluacionNombre ? String(grupo.evaluacionNombre) : null;
+
+    const ejecutar = async (conEval) => {
+      const params = [asignaturaId, ...claves];
+      if (conAnio) params.push(anio);
+      if (conSemestre) params.push(semestre);
+      if (estudianteId) params.push(estudianteId);
+      if (conEval) params.push(evalNombre);
+      const [r] = await pool.query(
+        sqlDetalle(grupo.ambito, claves.length, conAnio, conSemestre, !!estudianteId, conEval),
+        params
+      );
+      return r;
+    };
 
     let rows;
     try {
-      [rows] = await pool.query(
-        sqlDetalle(grupo.ambito, claves.length, conAnio, conSemestre, !!estudianteId),
-        params
-      );
+      // Con filtro de evaluación (evolucion): si no hay datos de esa
+      // evaluación para estas competencias, se reintenta sin filtro.
+      rows = evalNombre ? await ejecutar(true) : null;
+      if ((!rows || !rows.length) && evalNombre) rows = await ejecutar(false);
+      if (rows === null) rows = await ejecutar(false);
     } catch (e) {
       console.warn('[DetalleCritico] consulta falló, se omite el grupo:', e?.message || e);
       continue;

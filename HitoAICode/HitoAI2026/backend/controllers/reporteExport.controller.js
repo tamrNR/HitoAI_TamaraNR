@@ -1,5 +1,5 @@
 const { computeMetrics } = require('../services/metrics.service');
-const { obtenerContenidosCriticos, competenciasMasDebilesDeChart } = require('../services/contenidosCriticos.service');
+const { obtenerDetalleCritico, construirGruposDetalle } = require('../services/detalleCritico.service');
 const { buildFiltrosHash } = require('../utils/hash.util');
 const { findByHash, insertAnalisis } = require('../services/aiAnalisis.repository');
 const { generarResumenCriticoBatch } = require('../services/openai.service');
@@ -147,21 +147,28 @@ exports.generarReporteAnalitica = async (req, res) => {
       const chartEnriched = { ...chart, computed: metrics };
       const chartPrivado = { ...chartPrivadoBase, computed: metrics };
 
-      // Contenidos críticos solo para el payload privado (OpenAI/caché), nunca
+      // Detalle crítico solo para el payload privado (OpenAI/caché), nunca
       // para el chart del PDF ni con columnas de estudiante. Si falla, se sigue.
       try {
-        const contenidosCriticos = await obtenerContenidosCriticos({
+        const grupos = construirGruposDetalle({
+          chart,
+          computed: metrics,
+          tipoGrafico,
+          modo: context.modo,
+          estudianteId: context.modo === 'individual' ? contextConRol?.alumno : null
+        });
+        const detalleCritico = await obtenerDetalleCritico({
           asignaturaId: contextConRol?.asignatura ?? contextConRol?.asignaturaId,
           anio: contextConRol?.anio ?? contextConRol?.cohorte ?? contextConRol?.year,
           semestre: contextConRol?.semestre ?? contextConRol?.sem,
-          competencias: competenciasMasDebilesDeChart({ ...chartPrivado, computed: metrics }),
-          estudianteId: context.modo === 'individual' ? contextConRol?.alumno : null
+          chartCrudo: chart,
+          grupos
         });
-        if (contenidosCriticos.length) {
-          chartPrivado.computed = { ...(chartPrivado.computed || {}), contenidosCriticos };
+        if (detalleCritico.length) {
+          chartPrivado.computed = { ...(chartPrivado.computed || {}), detalleCritico };
         }
       } catch (e) {
-        console.warn('[ReporteExport] contenidosCriticos no disponible:', e?.message || e);
+        console.warn('[ReporteExport] detalleCritico no disponible:', e?.message || e);
       }
 
       const alcance = {

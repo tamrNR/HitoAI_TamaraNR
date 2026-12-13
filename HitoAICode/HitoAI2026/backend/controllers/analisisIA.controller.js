@@ -1,7 +1,7 @@
 // controllers/analisisIA.controller.js
 const { generarAnalisisDesdeDatos } = require('../services/openai.service');
 const { computeMetrics } = require('../services/metrics.service');
-const { obtenerContenidosCriticos, competenciasMasDebilesDeChart } = require('../services/contenidosCriticos.service');
+const { obtenerDetalleCritico, construirGruposDetalle } = require('../services/detalleCritico.service');
 const { buildFiltrosHash } = require('../utils/hash.util');
 const { findByHash, findById, insertAnalisis, updateError } = require('../services/aiAnalisis.repository');
 const { sanitizarContexto } = require('../utils/sanitizarContexto');
@@ -44,7 +44,7 @@ async function generarAnalisisIA(req, res) {
       else tipoGrafico = 'barras';
     }
 
-    const promptVersion = 'v11';
+    const promptVersion = 'v12';
 
     // Eliminar datos personales del alumno antes de hash, OpenAI y ai_analisis.
     // El rol sale del JWT (req.user), nunca del cliente.
@@ -58,22 +58,28 @@ async function generarAnalisisIA(req, res) {
     const metrics = computeMetrics({ chart: chartSanitizado, tipoGrafico, umbral: context?.umbral });
     const chartEnriched = { ...chartSanitizado, computed: metrics };
 
-    // Contenidos críticos (top-2 indicadores por competencia débil). Solo datos
-    // curriculares: nunca columnas de estudiante. Si falla, se continúa sin ellos.
+    // Detalle crítico por indicador (evaluación, rúbrica, pendiente, orden).
+    // Solo datos curriculares: nunca columnas de estudiante. Si falla, se sigue.
     try {
-      const contenidosCriticos = await obtenerContenidosCriticos({
+      const grupos = construirGruposDetalle({
+        chart,
+        computed: chartEnriched.computed,
+        tipoGrafico,
+        modo: contextSanitizado.modo,
+        estudianteId: contextSanitizado.modo === 'individual' ? context?.alumno : null
+      });
+      const detalleCritico = await obtenerDetalleCritico({
         asignaturaId: context?.asignatura ?? context?.asignaturaId,
         anio: context?.anio ?? context?.cohorte ?? context?.year,
         semestre: context?.semestre ?? context?.sem,
-        competencias: competenciasMasDebilesDeChart(chartEnriched),
-        // El ID de estudiante se resuelve server-side y NUNCA entra a computed/OpenAI
-        estudianteId: contextSanitizado.modo === 'individual' ? context?.alumno : null
+        chartCrudo: chart,
+        grupos
       });
-      if (contenidosCriticos.length) {
-        chartEnriched.computed = { ...(chartEnriched.computed || {}), contenidosCriticos };
+      if (detalleCritico.length) {
+        chartEnriched.computed = { ...(chartEnriched.computed || {}), detalleCritico };
       }
     } catch (e) {
-      console.warn('[AnalisisIA] contenidosCriticos no disponible:', e?.message || e);
+      console.warn('[AnalisisIA] detalleCritico no disponible:', e?.message || e);
     }
 
     // Sin ningún dato evaluado: no se llama a OpenAI (ahorra costo y evita texto inventado)
@@ -187,7 +193,7 @@ async function generarAnalisisIA(req, res) {
         else if (Array.isArray(chart?.series) && chart.series.length >= 2) tipoGrafico = 'barras';
         else tipoGrafico = 'barras';
       }
-      const promptVersion = 'v11';
+      const promptVersion = 'v12';
       const chart = sanitizarChart(body.chart || {}, tipoGrafico);
       const metrics = computeMetrics({ chart, tipoGrafico, umbral: context.umbral });
       const chartEnriched = { ...chart, computed: metrics };

@@ -43,7 +43,7 @@ async function generarAnalisisIA(req, res) {
       else tipoGrafico = 'barras';
     }
 
-    const promptVersion = 'v8';
+    const promptVersion = 'v9';
 
     // Eliminar datos personales del alumno antes de hash, OpenAI y ai_analisis.
     // El rol sale del JWT (req.user), nunca del cliente.
@@ -119,7 +119,7 @@ async function generarAnalisisIA(req, res) {
       console.log('[AnalisisIA] ⛔ cache miss - llamando OpenAI');
     }
     const model = process.env.OPENAI_MODEL || 'gpt-5-mini';
-    const result = await generarAnalisisDesdeDatos({ chart: chartEnriched, context: contextSanitizado });
+    const result = await generarAnalisisDesdeDatos({ chart: chartEnriched, context: contextSanitizado, tipoGrafico });
 
     const normalized = {
       analysis_text: String(result?.analysis_text || ''),
@@ -168,7 +168,7 @@ async function generarAnalisisIA(req, res) {
         else if (Array.isArray(chart?.series) && chart.series.length >= 2) tipoGrafico = 'barras';
         else tipoGrafico = 'barras';
       }
-      const promptVersion = 'v8';
+      const promptVersion = 'v9';
       const chart = sanitizarChart(body.chart || {}, tipoGrafico);
       const metrics = computeMetrics({ chart, tipoGrafico, umbral: context.umbral });
       const chartEnriched = { ...chart, computed: metrics };

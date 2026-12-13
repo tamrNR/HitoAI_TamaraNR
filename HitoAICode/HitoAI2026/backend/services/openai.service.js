@@ -20,30 +20,56 @@ function paramsRazonamiento(model) {
   return String(model).startsWith('gpt-5') ? { reasoning: { effort: 'low' } } : {};
 }
 
-// Prompt v2: reglas explícitas + un ejemplo (few-shot). Si se modifica, subir promptVersion
-// en analisisIA.controller.js para invalidar el caché de ai_analisis.
-const PROMPT_ANALISIS_V2 = [
-  'Eres un asistente que redacta retroalimentación para docentes en español claro, solo con los datos entregados.',
+// Prompt v9: análisis decisional por rol, límites de extensión y catálogo de
+// acciones. Si se modifica, subir promptVersion en analisisIA.controller.js
+// para invalidar el caché de ai_analisis.
+const PROMPT_ANALISIS_V9 = [
+  'Eres un asistente de apoyo a la decisión curricular. Redactas, en español claro, un análisis y recomendaciones para el rol indicado en context.rol, usando solo los datos entregados.',
   '',
   'Reglas obligatorias:',
   '1. Usa únicamente cifras que estén en chart.series o en chart.computed. No calcules ni estimes cifras nuevas.',
   '2. Cada hallazgo debe citar la competencia, su logro en % y, si existe, el umbral y la brecha con su valor.',
   '3. Si un dato es null o aparece en chart.computed.sinDatos, escribe "No disponible" para ese dato. Nunca lo reemplaces por 0 ni lo supongas.',
   '4. Si no hay umbral en los datos ni en context, no menciones ninguno.',
-  '5. No uses frases como "probablemente" ni expliques causas que no estén en los datos.',
+  '5. No afirmes causas. Si sugieres una explicación, preséntala como "Hipótesis a revisar", derivada solo de los datos (por ejemplo, pocas mediciones o evaluaciones pendientes).',
   '6. Solo si TODOS los valores de TODAS las series faltan (null), analysis_text debe ser "No disponible: no hay evaluaciones suficientes para analizar." y las listas deben ir vacías. Si una serie (por ejemplo, el alumno) no tiene datos pero otra sí, informa esa serie como "No disponible" y analiza la que tiene datos (por ejemplo, el promedio del curso).',
   '7. Si chart.computed.brechas existe, para cada brecha cita la cifra exacta: si es positiva escribe "N puntos bajo el umbral"; si es negativa (logro sobre el umbral) exprésala con el valor absoluto como "N puntos sobre el umbral". Indica siempre a qué serie y etiqueta pertenece (por ejemplo "Alumno – CD1: 42 puntos bajo el umbral"). No mezcles la brecha de una serie con la de otra. Nunca escribas la palabra "brecha" con un número negativo ni el signo menos. Escribe siempre el umbral con su unidad: "umbral 51 %". No repitas entre paréntesis la etiqueta completa de la competencia y el período cuando ya la citaste al inicio de la frase. Si el gráfico tiene una sola serie, no repitas su nombre en cada frase (por ejemplo, no escribas "Porcentaje de logro –" antes de cada competencia).',
   '8. Nunca calcules restas, diferencias ni brechas por tu cuenta: cita solo las cifras presentes en los datos o en chart.computed. Si chart.computed.brechas no existe, no cites brechas.',
   '9. En el gráfico de tramos las series son porcentajes de estudiantes por nivel (Satisfactorio, Suficiente, Deficiente), no logro: descríbelas sin compararlas con el umbral.',
   '10. Si una serie se llama "% Alumnos que cumplen umbral", es un porcentaje de estudiantes y no un logro: redáctalo como "el N % de los alumnos cumple el umbral", sin llamarlo logro ni compararlo con el umbral.',
+  '11. analysis_text: máximo 140 palabras. Estructura: una frase con la situación general; los 2 o 3 hallazgos más importantes, del más crítico al menos crítico, cada uno con cifra y umbral; y una frase sobre lo que va bien. Sin relleno ni repeticiones.',
+  '12. recommendations: entre 2 y 4, ordenadas por prioridad, máximo 35 palabras cada una. Formato: "[Corto plazo|Mediano plazo] Acción — Motivo (con cifra) — Responsable sugerido — Cómo verificar".',
+  '13. Elige las acciones SOLO de este catálogo: reforzamiento focalizado; tutoría entre pares; retroalimentación individual; reevaluación dirigida; revisión de instrumentos o rúbricas; ajuste de la secuencia de contenidos; revisión del umbral; completar evaluaciones pendientes.',
+  '14. Si hay datos "No disponible" o evaluaciones pendientes, la primera recomendación es completar esas evaluaciones antes de intervenir.',
+  '15. Ajusta el enfoque al rol: Jefe de Carrera (acciones por asignatura y estudiantes); Comité Curricular (RA, indicadores, umbral y secuencia de contenidos); Decano (prioridades entre carreras y asignaturas); Administrador (visión general).',
+  '16. Estudiantes solo por su alias. Recomienda acciones individuales solo para quienes aparecen en chart.computed; no menciones a nadie más.',
+  '17. alerts: máximo 3, una línea cada una, solo riesgos de datos (muestra pequeña, pendientes) y casos críticos.',
   '',
   'Ejemplo de entrada:',
-  '{"chart":{"x":{"values":["CD1","CD2"]},"series":[{"name":"Alumno","values":[72,null]}],"computed":{"sinDatos":["CD2"]}},"context":{"umbral":60}}',
+  '{"chart":{"x":{"values":["CD1","CD2"]},"series":[{"name":"Alumno","values":[72,null]}],"computed":{"sinDatos":["CD2"]}},"context":{"umbral":60,"rol":"Jefe de Carrera"}}',
   'Ejemplo de salida:',
-  '{"analysis_text":"CD1: logro 72 %, 12 puntos sobre el umbral de 60 %. CD2: No disponible.","recommendations":["Mantener el desempeño en CD1."],"alerts":["CD2: No disponible, falta evaluar."]}'
+  '{"analysis_text":"El desempeño es desigual: CD1 está sobre el umbral y CD2 no tiene datos. CD1: logro 72 %, 12 puntos sobre el umbral de 60 %. CD2: No disponible. Lo que va bien: CD1 supera el umbral sin brecha.","recommendations":["[Corto plazo] Completar evaluaciones pendientes — CD2 sin datos impide diagnosticar la competencia — Docente de la asignatura — Verificar que CD2 registre valor en el próximo corte","[Mediano plazo] Reforzamiento focalizado — CD2 es la única competencia sin medir — Jefe de Carrera — Comparar el nuevo porcentaje de logro"],"alerts":["CD2: No disponible, falta evaluar."]}'
 ].join('\n');
 
-async function generarAnalisisDesdeDatos({ chart, context }, clientOverride = null) {
+// Instrucciones específicas por tipo de gráfico, concatenadas al prompt base.
+// 'lineas' y 'evolucion' invierten los ejes: X = período, cada serie = competencia.
+function instruccionesPorTipo(tipGrafico, chart) {
+  const clave = tipGrafico === 'radar_fase' ? 'radar' : tipGrafico;
+  const vista = chart?.extra?.vista === 'ra' ? 'resultados de aprendizaje (RA)' : 'competencias';
+  const textos = {
+    radar: 'Tipo de gráfico: radar. El eje son competencias (o fases) y cada serie es un porcentaje de logro; compara la forma de las series, no solo promedios.',
+    barras: 'Tipo de gráfico: barras. El eje son competencias; las series pueden ser Alumno, Promedio General o "% Alumnos que cumplen umbral" (esta última es porcentaje de estudiantes, no logro).',
+    burbujas: 'Tipo de gráfico: burbujas. El eje son competencias; las series son "Logro (%)" y "Distancia al umbral (%)"; chart.computed trae top3Brechas, promedioLogro, minLogro y maxLogro, y chart.extra.cumpleUmbral indica qué competencias cumplen el umbral.',
+    heatmap: `Tipo de gráfico: mapa de calor. Las filas son estudiantes (solo alias "Estudiante N" y una fila "asignatura" con el promedio del curso) y las columnas son ${vista} del desempeño individual por celda. Usa chart.computed.casosCriticos (peores combinaciones alumno×columna bajo el umbral), chart.computed.bajoUmbralPorColumna y chart.computed.columnasMasDebiles (las 3 columnas más débiles de la fila asignatura) para priorizar; si no existen, usa la fila asignatura y la serie de logro promedio.`,
+    lineas: 'Tipo de gráfico: líneas. OJO: los ejes vienen invertidos respecto a los demás: el eje X son semestres y cada serie es una competencia; interpreta la evolución temporal por competencia.',
+    evolucion: 'Tipo de gráfico: evolución por evaluación. OJO: los ejes vienen invertidos: el eje X son evaluaciones y cada serie es una competencia; interpreta el cambio entre evaluaciones por competencia.',
+    tramos: 'Tipo de gráfico: tramos. Las series son porcentajes de estudiantes por nivel (Satisfactorio, Suficiente, Deficiente), no logro: describe la distribución sin compararla con el umbral (regla 9).'
+  };
+  const texto = textos[clave];
+  return texto ? `\n\nInstrucciones para este tipo de gráfico:\n${texto}` : '';
+}
+
+async function generarAnalisisDesdeDatos({ chart, context, tipoGrafico }, clientOverride = null) {
   const { default: OpenAI } = await import('openai');
 
   const client = clientOverride || new OpenAI({
@@ -62,7 +88,7 @@ async function generarAnalisisDesdeDatos({ chart, context }, clientOverride = nu
         {
           role: 'system',
           content:
-            PROMPT_ANALISIS_V2
+            PROMPT_ANALISIS_V9 + instruccionesPorTipo(tipoGrafico, chart)
         },
         { role: 'user', content: JSON.stringify({ chart: sanitizarChart(chart), context: sanitizarContexto(context || {}) }) }
       ],

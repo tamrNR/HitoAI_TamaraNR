@@ -140,73 +140,6 @@ async function generarAnalisisDesdeDatos({ chart, context, tipoGrafico }, client
   }
 }
 
-async function generarInsightsBatch(items) {
-  const { default: OpenAI } = await import('openai');
-
-  const client = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
-    timeout: OPENAI_TIMEOUT_MS
-  });
-
-  const model = process.env.OPENAI_MODEL || MODELO_POR_DEFECTO;
-
-  const payload = items.map(({ id, chart, context }) => ({ id, chart: sanitizarChart(chart), context: sanitizarContexto(context || {}) }));
-
-  try {
-    const resp = await client.responses.create({
-      model,
-      max_output_tokens: MAX_OUTPUT_TOKENS_BATCH,
-      ...paramsRazonamiento(model),
-      input: [
-        {
-          role: 'system',
-          content:
-            'Eres un asistente que entrega un insight breve y accionable por gráfico (máx 1 frase) en español. Usa SOLO los datos entregados. Los objetos chart incluyen métricas en chart.computed. Enfócate en el peor indicador (mínimo o mayor brecha).'
-        },
-        { role: 'user', content: JSON.stringify({ items: payload }) }
-      ],
-      text: {
-        format: {
-          type: 'json_schema',
-          name: 'insights_batch',
-          strict: true,
-          schema: {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              items: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  additionalProperties: false,
-                  properties: {
-                    id: { type: 'string' },
-                    insight: { type: 'string' }
-                  },
-                  required: ['id', 'insight']
-                }
-              }
-            },
-            required: ['items']
-          }
-        }
-      }
-    });
-
-    const raw = resp?.output_text || '{}';
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed?.items) ? parsed.items : [];
-    } catch {
-      return [];
-    }
-  } catch (error) {
-    console.error('[OpenAI Service] Error (insights batch):', error?.status, error?.message);
-    console.error(error?.error || error);
-    return [];
-  }
-}
-
 // Prompt export_v2: resumen crítico para el PDF. Extensión acotada
 // (1 frase, ~25 palabras por campo) y acciones del mismo catálogo que el
 // análisis en pantalla. Si se modifica, subir promptVersion en
@@ -286,4 +219,4 @@ async function generarResumenCriticoBatch(items, clientOverride = null) {
   }
 }
 
-module.exports = { generarAnalisisDesdeDatos, generarInsightsBatch, generarResumenCriticoBatch };
+module.exports = { generarAnalisisDesdeDatos, generarResumenCriticoBatch };

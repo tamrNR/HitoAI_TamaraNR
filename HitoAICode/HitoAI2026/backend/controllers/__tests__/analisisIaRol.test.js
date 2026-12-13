@@ -105,7 +105,7 @@ assert.strictEqual(contextoEnviado.context.rol, 'Decano', 'rol debe venir de req
 assert.strictEqual(contextoEnviado.context.modo, 'individual', 'alumno real => modo individual');
 assert.ok(!('alumno' in contextoEnviado.context), 'datos del alumno eliminados');
 assert.ok(!('alumnoNombre' in contextoEnviado.context), 'nombre del alumno eliminado');
-assert.strictEqual(insertParams?.promptVersion, 'v13', 'promptVersion cache debe ser v13');
+assert.strictEqual(insertParams?.promptVersion, 'v14', 'promptVersion cache debe ser v14');
 assert.strictEqual(insertParams?.model, process.env.OPENAI_MODEL || 'gpt-6.1-terra');
 
 // detalleCritico llegó al chart de OpenAI, sanitizado y con el ID resuelto server-side
@@ -116,7 +116,7 @@ assert.ok(!('estudiante' in dc[0]) || dc[0].estudiante === undefined || typeof d
   'ámbito curso/individual sin ID de estudiante');
 assert.ok(!JSON.stringify(dc).includes('20268128K'), 'el ID de estudiante NO viaja en computed');
 assert.ok(poolParamsMain.includes('20268128K'), 'el ID de estudiante se resolvió server-side para la query');
-console.log('✅ /ia: context.rol = "Decano" desde el JWT; detalleCritico sanitizado; promptVersion v13\n');
+console.log('✅ /ia: context.rol = "Decano" desde el JWT; detalleCritico sanitizado; promptVersion v14\n');
 
 // Segundo caso: sin rol en JWT no se inventa uno
 contextoEnviado = null;

@@ -47,6 +47,7 @@ console.log('✅ Las 9 secciones presentes y en orden\n');
 // ── Reglas clave por sección ────────────────────────────────────────────────
 for (const frag of [
   '1. Usa únicamente cifras que estén en chart.series, chart.x o en chart.computed',
+  'Escribe las cifras con coma decimal',
   '3. Si un dato es null o aparece en chart.computed.sinDatos',
   'Nunca calcules restas, diferencias ni brechas por tu cuenta',
   '9. chart.computed.criticidad, las etiquetas de cada brecha (critica, moderada, leve, sinBrecha) y chart.computed.resumenCriticidad las calcula el backend; nunca las decidas',
@@ -56,6 +57,8 @@ for (const frag of [
   '15. Si chart.computed.tendencias existe',
   'nunca calcules pendientes ni direcciones por tu cuenta',
   '16. En "Qué falló" y "Qué hacer primero" usa chart.computed.detalleCritico',
+  'escribe una sola vez "sin detalle de contenidos"',
+  'sin repetir "No disponible" por cada campo',
   'Si un ítem tiene pendiente=true, la acción recomendada es completar esa evaluación pendiente',
   '17. recommendations: entre 1 y 5',
   'máximo 80 palabras cada una',
@@ -94,6 +97,19 @@ for (const [tipo, cabecera, frag] of casos) {
   assert.ok(ficha.includes(frag), `${tipo}: falta "${frag}"`);
 }
 console.log('✅ Fichas radar/barras/burbujas/lineas/evolucion/tramos con su enfoque\n');
+
+// Celdas vacías de períodos = "no medida", no pendiente (lineas y evolucion)
+for (const t of ['lineas', 'evolucion']) {
+  const f = fichaPara(t, chartSimple);
+  assert.ok(f.includes('no medida'), `${t}: debe aclarar que vacío = no medida`);
+  assert.ok(f.includes('no evaluación pendiente'), `${t}: vacío no es pendiente`);
+  assert.ok(f.includes('pendiente=true'), `${t}: solo detalleCritico pendiente justifica completar`);
+}
+// Heatmap: solo columnas con estudiantes bajo el umbral; sin promedios ajenos
+const hmTxt = fichaPara('heatmap', { extra: { vista: 'competencias', items: {} } });
+assert.ok(hmTxt.includes('bajoUmbralPorColumna.cantidad > 0'), 'heatmap: columna débil requiere >=1 bajo umbral');
+assert.ok(hmTxt.includes('no estén en casosCriticos'), 'heatmap: no listar promedios ajenos a casosCriticos');
+console.log('✅ Fichas lineas/evolucion: vacío = no medida; heatmap: columnas con >=1 bajo umbral\n');
 
 // Heatmap bifurca por vista
 const hmComp = fichaPara('heatmap', { extra: { vista: 'competencias', items: {} } });

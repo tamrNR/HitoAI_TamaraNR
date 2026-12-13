@@ -120,6 +120,27 @@ assert.deepStrictEqual(grupos[2].columnas.map(c => c.clave), ['CD2'],
   'columnas débiles filtradas por bajoUmbralPorColumna (CD1 queda fuera)');
 console.log('✅ Grupos heatmap: casos por alias + columnas débiles bajo umbral\n');
 
+// ── lineas/evolucion: las series son las competencias (ejes invertidos) ──────
+const chartPeriodo = {
+  x: { values: ['S1', 'S2', 'S3'] },
+  series: [
+    { name: 'CD1 · Pensamiento crítico', values: [80, 70, 60] },
+    { name: 'CD2 · Argumentación', values: [75, 74, null] },
+    { name: 'CG1 · Diseño', values: [90, 85, 80] }
+  ]
+};
+let gruposLp = construirGruposDetalle({ chart: chartPeriodo, computed: {}, tipoGrafico: 'lineas', modo: 'curso' });
+assert.strictEqual(gruposLp.length, 1);
+assert.strictEqual(gruposLp[0].ambito, 'competencia');
+assert.deepStrictEqual(gruposLp[0].columnas.map(c => c.clave), ['CD1', 'CD2', 'CG1'],
+  'series ordenadas por último valor no nulo (60 < 74 < 80), código antes de ·');
+assert.strictEqual(gruposLp[0].evaluacionNombre, null, 'lineas: sin filtro de evaluación');
+
+const chartEvol = { ...chartPeriodo, x: { values: ['Control 1', 'Control 2', 'Control 3'] } };
+const gruposEv = construirGruposDetalle({ chart: chartEvol, computed: {}, tipoGrafico: 'evolucion', modo: 'curso' });
+assert.strictEqual(gruposEv[0].evaluacionNombre, 'Control 3', 'evolucion: última evaluación como filtro');
+console.log('✅ Grupos lineas/evolucion: series=competencias por último valor; evolucion filtra evaluación\n');
+
 // ── obtenerDetalleCritico: query, topes, nivel, pendiente ──────────────────
 consultas = [];
 rosterMock = [

@@ -104,6 +104,9 @@ const hmComp = await capturarSistema({
 });
 assert.ok(hmComp.includes('mapa de calor') && hmComp.includes('competencias'), 'heatmap vista competencias');
 assert.ok(hmComp.includes('casosCriticos') && hmComp.includes('bajoUmbralPorColumna') && hmComp.includes('columnasMasDebiles'));
+assert.ok(hmComp.includes('como máximo 3 estudiantes'), 'heatmap: máx 3 estudiantes');
+assert.ok(hmComp.includes('No listes los promedios de todos los estudiantes'), 'heatmap: no listar promedios');
+assert.ok(hmComp.includes('cuántos estudiantes están bajo el umbral en cada una'), 'heatmap: conteo por columna');
 const hmRa = await capturarSistema({
   chart: { ...chartSimple, extra: { vista: 'ra', items: { competencias: ['RA1'], filas: [] } } },
   context: {}, tipoGrafico: 'heatmap'

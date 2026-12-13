@@ -74,4 +74,28 @@ assert.ok(!('Alumno' in s5), 'Alumno (mayúscula) debe eliminarse');
 assert.ok(!('RUT' in s5), 'RUT (mayúscula) debe eliminarse');
 console.log('✅ Caso 5 aprobado: claves legítimas conservadas, variantes en mayúsculas eliminadas\n');
 
+// Caso 6 — 'rol' se conserva (lo fija el backend desde el JWT, no es dato personal)
+const s6 = sanitizarContexto({ asignatura: 'TIS800', rol: 'Decano', umbral: 51 });
+assert.strictEqual(s6.rol, 'Decano');
+assert.strictEqual(s6.modo, 'curso');
+const s6b = sanitizarContexto({ asignatura: 'TIS800', rol: 3 });
+assert.strictEqual(s6b.rol, '3', 'rol no-string se normaliza a string');
+console.log('✅ Caso 6 aprobado: rol conservado y normalizado a string\n');
+
+// Caso 7 — alumno='__CURSO__' (centinela del frontend) NO es alumno individual
+const s7 = sanitizarContexto({
+  asignatura: 'TIS800',
+  alumno: '__CURSO__',
+  alumnoNombre: 'Curso Completo',
+  umbral: 51
+});
+assert.strictEqual(s7.modo, 'curso', "alumno '__CURSO__' debe producir modo curso");
+assert.ok(!('alumno' in s7), 'la clave alumno se elimina igual');
+assert.ok(!('alumnoNombre' in s7), 'alumnoNombre se elimina igual');
+const s7b = sanitizarContexto({ asignatura: 'TIS800', alumno: '20268128K' });
+assert.strictEqual(s7b.modo, 'individual', 'un id real de alumno sigue siendo individual');
+const s7c = sanitizarContexto({ asignatura: 'TIS800', alumno: '__CURSO__', modo: 'individual' });
+assert.strictEqual(s7c.modo, 'curso', 'el centinela __CURSO__ gana sobre modo individual del cliente');
+console.log("✅ Caso 7 aprobado: '__CURSO__' => modo curso; id real => individual\n");
+
 console.log('PU-12 APROBADA: sanitizarContexto elimina nombre, RUT e identificadores del alumno.');

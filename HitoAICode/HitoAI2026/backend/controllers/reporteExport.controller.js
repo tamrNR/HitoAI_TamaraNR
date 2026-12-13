@@ -124,7 +124,7 @@ exports.generarReporteAnalitica = async (req, res) => {
       return res.status(400).json({ message: 'No se proporcionaron gráficos' });
     }
 
-    const promptVersion = 'export_v2';
+    const promptVersion = 'export_v3';
     const hits = [];
     const misses = [];
 

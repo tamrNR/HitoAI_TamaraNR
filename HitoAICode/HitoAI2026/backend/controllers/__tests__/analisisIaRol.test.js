@@ -74,7 +74,7 @@ assert.strictEqual(contextoEnviado.context.modo, 'individual', 'alumno real => m
 assert.ok(!('alumno' in contextoEnviado.context), 'datos del alumno eliminados');
 assert.ok(!('alumnoNombre' in contextoEnviado.context), 'nombre del alumno eliminado');
 assert.strictEqual(insertParams?.promptVersion, 'v9', 'promptVersion cache debe ser v9');
-assert.strictEqual(insertParams?.model, process.env.OPENAI_MODEL || 'gpt-5-mini');
+assert.strictEqual(insertParams?.model, process.env.OPENAI_MODEL || 'gpt-6.1-terra');
 console.log('✅ /ia: context.rol = "Decano" desde el JWT; rol del cliente ignorado; promptVersion v9\n');
 
 // Segundo caso: sin rol en JWT no se inventa uno

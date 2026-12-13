@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 console.log('Ejecutando: parámetros OpenAI (max_output_tokens, reasoning)...\n');
 
 const modelPrevio = process.env.OPENAI_MODEL;
-process.env.OPENAI_MODEL = 'gpt-5-mini';
+process.env.OPENAI_MODEL = 'gpt-6.1-terra';
 
 let enviado = null;
 const mock = {

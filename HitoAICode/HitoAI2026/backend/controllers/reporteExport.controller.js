@@ -212,7 +212,7 @@ exports.generarReporteAnalitica = async (req, res) => {
           chartJson: m.chartPrivado,
           resultadoJson: { critico, solucion },
           analysisText: critico,
-          model: process.env.OPENAI_MODEL || 'gpt-5-mini',
+          model: process.env.OPENAI_MODEL || 'gpt-6.1-terra',
           promptVersion: promptVersion,
           createdBy: req.user?.id || 'system'
         });

@@ -118,7 +118,7 @@ async function generarAnalisisIA(req, res) {
     if (!cacheHit) {
       console.log('[AnalisisIA] ⛔ cache miss - llamando OpenAI');
     }
-    const model = process.env.OPENAI_MODEL || 'gpt-5-mini';
+    const model = process.env.OPENAI_MODEL || 'gpt-6.1-terra';
     const result = await generarAnalisisDesdeDatos({ chart: chartEnriched, context: contextSanitizado, tipoGrafico });
 
     const normalized = {
@@ -181,7 +181,7 @@ async function generarAnalisisIA(req, res) {
       await updateError({
         tipoGrafico,
         filtrosHash,
-        model: process.env.OPENAI_MODEL || 'gpt-5-mini',
+        model: process.env.OPENAI_MODEL || 'gpt-6.1-terra',
         promptVersion,
         errorMessage: err?.message || String(err),
         contextJson: context,

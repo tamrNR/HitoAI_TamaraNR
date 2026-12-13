@@ -48,7 +48,7 @@ export class LoginComponent {
 
         if (rol === 'administrador') this.router.navigate(['/admin']);
         else if (rol === 'jefe de carrera') this.router.navigate(['/jefe-carrera']);
-        else if (rol === 'profesor') this.router.navigate(['/profesor']);
+        else if (rol === 'profesor') this.router.navigate(['/profesor/asignaturas']);
         else if (rol === 'comite curricular') this.router.navigate(['/comite']);
         else if (rol === 'decano') this.router.navigate(['/decano']);
         else alert('⚠️ Rol no reconocido');

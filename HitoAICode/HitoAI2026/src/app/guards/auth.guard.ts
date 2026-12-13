@@ -60,7 +60,7 @@ export class AuthGuard implements CanActivate {
       case 'jefe de carrera':
         return '/jefe-carrera';
       case 'profesor':
-        return '/profesor';
+        return '/profesor/asignaturas';
       case 'comite curricular':
         return '/comite';
       case 'decano':

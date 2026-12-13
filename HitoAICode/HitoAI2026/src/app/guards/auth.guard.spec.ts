@@ -63,11 +63,18 @@ describe('AuthGuard — redirección por rol', () => {
     expect(res).toBe(true);
   });
 
-  it('Jefe de Carrera redirige a /jefe-carrera (sin cambios)', () => {
+  it('Administrador sin acceso redirige a /admin/usuarios', () => {
+    setSession('Administrador');
+    const { guard, urls } = makeGuard();
+    guard.canActivate(fakeRoute({ role: ['Comité Curricular'] }), fakeState('/comite'));
+    expect(urls).toEqual(['/admin/usuarios']);
+  });
+
+  it('Jefe de Carrera sin acceso redirige a /admin/asignaturas', () => {
     setSession('Jefe de Carrera');
     const { guard, urls } = makeGuard();
     guard.canActivate(fakeRoute({ role: ['Administrador'] }), fakeState('/admin/usuarios'));
-    expect(urls).toEqual(['/jefe-carrera']);
+    expect(urls).toEqual(['/admin/asignaturas']);
   });
 
   it('Sin token redirige a /login', () => {

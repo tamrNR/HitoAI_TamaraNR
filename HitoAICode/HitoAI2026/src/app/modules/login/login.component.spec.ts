@@ -30,10 +30,16 @@ describe('LoginComponent — redirección por rol', () => {
     expect(navegaciones).toEqual(['/decano']);
   });
 
-  it('Administrador mantiene /admin', () => {
+  it('Administrador entra a /admin/usuarios', () => {
     const { comp, navegaciones } = makeLogin('Administrador');
     comp.login();
-    expect(navegaciones).toEqual(['/admin']);
+    expect(navegaciones).toEqual(['/admin/usuarios']);
+  });
+
+  it('Jefe de Carrera entra a /admin/asignaturas (Gestión de Asignaturas)', () => {
+    const { comp, navegaciones } = makeLogin('Jefe de Carrera');
+    comp.login();
+    expect(navegaciones).toEqual(['/admin/asignaturas']);
   });
 
   it('Comité Curricular mantiene /comite', () => {

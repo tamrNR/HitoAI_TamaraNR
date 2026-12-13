@@ -12,15 +12,6 @@
 <ng-container *ngIf="rol === 'Administrador'">
   <li class="nav-item">
     <a class="nav-link text-navbar"
-       routerLink="/admin"
-       routerLinkActive="active"
-       [routerLinkActiveOptions]="{ exact: true }">
-       <span class="nav-icon-wrapper"><i class="bi bi-house-door-fill nav-icon"></i></span>
-       <span class="nav-text">Inicio</span>
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link text-navbar"
        routerLink="/admin/carreras"
        routerLinkActive="active">
        <span class="nav-icon-wrapper"><i class="bi bi-mortarboard-fill nav-icon"></i></span>
@@ -80,13 +71,6 @@
 
     <!-- JEFE DE CARRERA -->
     <ng-container *ngIf="rol === 'Jefe de Carrera'">
-      <li class="nav-item">
-        <a class="nav-link text-navbar"
-           routerLink="/jefe-carrera"
-           routerLinkActive="active"
-           [routerLinkActiveOptions]="{ exact: true }">
-           <span class="nav-icon-wrapper"><i class="bi bi-house-door-fill nav-icon"></i></span><span class="nav-text">Inicio</span></a>
-      </li>
       <li class="nav-item">
         <a class="nav-link text-navbar"
            routerLink="/admin/asignaturas"

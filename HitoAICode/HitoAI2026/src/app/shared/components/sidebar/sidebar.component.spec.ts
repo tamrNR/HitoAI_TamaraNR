@@ -45,4 +45,25 @@ describe('SidebarComponent — menú por rol', () => {
     expect(link).toBeTruthy();
     expect(link.textContent).toContain('Análisis Competencias');
   });
+
+  it('Administrador no tiene "Inicio" y sí "Usuarios"', () => {
+    fixture.componentInstance.rol = 'Administrador';
+    const t = texto();
+    expect(t).not.toContain('Inicio');
+    expect(t).toContain('Usuarios');
+    expect(t).toContain('Carreras');
+  });
+
+  it('Jefe de Carrera no tiene "Inicio" y sí "Gestión de Asignaturas"', () => {
+    fixture.componentInstance.rol = 'Jefe de Carrera';
+    const t = texto();
+    expect(t).not.toContain('Inicio');
+    expect(t).toContain('Gestión de Asignaturas');
+  });
+
+  it('Comité Curricular conserva su "Inicio" (panel con contenido)', () => {
+    fixture.componentInstance.rol = 'Comité Curricular';
+    const t = texto();
+    expect(t).toContain('Inicio');
+  });
 });

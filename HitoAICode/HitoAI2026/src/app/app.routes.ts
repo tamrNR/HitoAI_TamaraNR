@@ -5,16 +5,12 @@ import { AuthGuard } from './guards/auth.guard';
 // ==============================
 // IMPORTACIÓN DE COMPONENTES CON ALIAS ÚNICOS
 // ==============================
-import { HomeComponent as HomeAdminComponent } from './modules/admin/home/home.component';
-import { HomeComponent as HomeJefeCarreraComponent } from './modules/jefe-carrera/home/home.component';
-import { HomeComponent as HomeProfesorComponent } from './modules/profesor/home/home.component';
 import { HomeComponent as HomeComiteComponent } from './modules/comite/home/home.component';
 
 import { LoginComponent } from './modules/login/login.component';
 
 // Roles reutilizables
 const ADMIN = ['Administrador'];
-const JEFE = ['Jefe de Carrera'];
 const PROFESOR = ['Profesor'];
 const COMITE = ['Comité Curricular'];
 const DECANO = ['Decano'];
@@ -34,7 +30,8 @@ export const routes: Routes = [
   // ==============================
   // ADMINISTRADOR
   // ==============================
-  { path: 'admin', component: HomeAdminComponent, canActivate: [AuthGuard], data: { role: ADMIN } },
+  // /admin no tiene página propia: entra directo a Usuarios (guard en la ruta destino)
+  { path: 'admin', redirectTo: 'admin/usuarios', pathMatch: 'full' },
   {
     path: 'admin/carreras',
     canActivate: [AuthGuard],
@@ -95,7 +92,8 @@ export const routes: Routes = [
   // ==============================
   // JEFE DE CARRERA
   // ==============================
-  { path: 'jefe-carrera', component: HomeJefeCarreraComponent, canActivate: [AuthGuard], data: { role: JEFE } },
+  // /jefe-carrera no tiene página propia: entra directo a Gestión de Asignaturas
+  { path: 'jefe-carrera', redirectTo: 'admin/asignaturas', pathMatch: 'full' },
   {
     path: 'jefe-carrera/asignaturas',
     canActivate: [AuthGuard],

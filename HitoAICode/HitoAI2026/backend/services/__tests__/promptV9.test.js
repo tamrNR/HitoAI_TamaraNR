@@ -55,7 +55,7 @@ console.log('✅ Regla 5 nueva (Hipótesis a revisar) presente, antigua ausente\
 // ── Reglas nuevas 11-17 ─────────────────────────────────────────────────────
 for (const frag of [
   '11. analysis_text: máximo 140 palabras',
-  'una frase con la situación general',
+  'y, solo si hay algo destacable, una frase sobre lo que va bien',
   '12. recommendations: entre 2 y 4',
   '[Corto plazo|Mediano plazo] Acción — Motivo (con cifra) — Responsable sugerido — Cómo verificar',
   '13. Elige las acciones SOLO de este catálogo',

@@ -154,6 +154,73 @@ function calcularBrechas(chart, tipoGrafico, umbral) {
   return out;
 }
 
+// Heatmap: métricas deterministas para la IA, calculadas sobre las filas YA
+// sanitizadas (etiquetas "Estudiante N", nunca nombres reales).
+// Fuente: chart.extra.items = { competencias: string[], filas: [{ label, tipo, valores }] }
+// Solo se calcula si hay umbral válido; sin umbral no se emite ninguna de estas claves.
+const MAX_CASOS_CRITICOS = 10;
+const MAX_COLUMNAS_DEBILES = 3;
+
+function celdaConDatos(fila, columna) {
+  const celda = fila?.valores?.[columna];
+  if (!celda || celda.estado !== 'con_datos') return NaN;
+  return toNum(celda.logro);
+}
+
+function calcularMetricasHeatmap(chart, umbral) {
+  const out = {};
+  const u = toNum(umbral);
+  if (Number.isNaN(u)) return out;
+
+  const extra = chart?.extra && typeof chart.extra === 'object' ? chart.extra : {};
+  const items = extra.items && typeof extra.items === 'object' ? extra.items : null;
+  const filas = Array.isArray(items?.filas) ? items.filas : null;
+  const columnas = Array.isArray(items?.competencias) && items.competencias.length
+    ? items.competencias
+    : (Array.isArray(chart?.x?.values) ? chart.x.values : []);
+  if (!filas || !columnas.length) return out;
+
+  const filasAlumno = filas.filter(f => String(f?.tipo).toLowerCase() === 'alumno');
+
+  // (a) Casos críticos: alumno × columna con logro bajo el umbral, peor primero
+  const casos = [];
+  for (const f of filasAlumno) {
+    for (const col of columnas) {
+      const logro = celdaConDatos(f, col);
+      if (!Number.isNaN(logro) && logro < u) {
+        casos.push({ estudiante: f.label, columna: col, logro });
+      }
+    }
+  }
+  casos.sort((a, b) => a.logro - b.logro);
+  out.casosCriticos = casos.slice(0, MAX_CASOS_CRITICOS);
+
+  // (b) Por columna: cuántos alumnos quedan bajo el umbral
+  out.bajoUmbralPorColumna = columnas.map(col => ({
+    columna: col,
+    cantidad: filasAlumno.reduce((acc, f) => {
+      const logro = celdaConDatos(f, col);
+      return acc + (!Number.isNaN(logro) && logro < u ? 1 : 0);
+    }, 0)
+  }));
+
+  // (c) Las columnas más débiles según la fila de la asignatura
+  const filaAsignatura = filas.find(f => String(f?.tipo).toLowerCase() === 'asignatura');
+  if (filaAsignatura) {
+    const debiles = columnas
+      .map(col => {
+        const logro = celdaConDatos(filaAsignatura, col);
+        return Number.isNaN(logro) ? null : { columna: col, logro };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.logro - b.logro)
+      .slice(0, MAX_COLUMNAS_DEBILES);
+    if (debiles.length) out.columnasMasDebiles = debiles;
+  }
+
+  return out;
+}
+
 // Etiquetas del eje X sin dato en NINGUNA serie (null/undefined/'')
 function calcularSinDatos(chart) {
   const xVals = Array.isArray(chart?.x?.values) ? chart.x.values
@@ -182,7 +249,13 @@ function computeMetrics({ chart, tipoGrafico, umbral }) {
       if (sd.length) metrics.sinDatos = sd;
       return metrics;
     }
-    if (tipoGrafico === 'lineas' || tipoGrafico === 'evolucion' || tipoGrafico === 'heatmap') {
+    if (tipoGrafico === 'heatmap') {
+      const out = { brechas: calcularBrechas(chart, tipoGrafico, umbral) };
+      const sd = calcularSinDatos(chart);
+      if (sd.length) out.sinDatos = sd;
+      return { ...out, ...calcularMetricasHeatmap(chart, umbral) };
+    }
+    if (tipoGrafico === 'lineas' || tipoGrafico === 'evolucion') {
       const out = { brechas: calcularBrechas(chart, tipoGrafico, umbral) };
       const sd = calcularSinDatos(chart);
       if (sd.length) out.sinDatos = sd;

@@ -45,8 +45,12 @@ async function generarAnalisisIA(req, res) {
 
     const promptVersion = 'v8';
 
-    // Eliminar datos personales del alumno antes de hash, OpenAI y ai_analisis
-    const contextSanitizado = sanitizarContexto(context || {});
+    // Eliminar datos personales del alumno antes de hash, OpenAI y ai_analisis.
+    // El rol sale del JWT (req.user), nunca del cliente.
+    const contextConRol = { ...(context || {}) };
+    delete contextConRol.rol;
+    if (req.user?.rol) contextConRol.rol = req.user.rol;
+    const contextSanitizado = sanitizarContexto(contextConRol);
     const chartSanitizado = sanitizarChart(chart, tipoGrafico);
 
     // Enriquecer con métricas
@@ -153,7 +157,10 @@ async function generarAnalisisIA(req, res) {
     // Persistir error
     try {
       const body = req.body || {};
-      const context = sanitizarContexto(body.context || {});
+      const contextConRolErr = { ...(body.context || {}) };
+      delete contextConRolErr.rol;
+      if (req.user?.rol) contextConRolErr.rol = req.user.rol;
+      const context = sanitizarContexto(contextConRolErr);
       let tipoGrafico = String(body?.tipoGrafico || '').trim();
       if (!tipoGrafico) {
         const chart = body.chart || {};

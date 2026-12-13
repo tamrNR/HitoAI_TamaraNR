@@ -11,9 +11,16 @@ const CLAVES_SENSIBLES = new Set([
   'idalumno', 'rutdelalumno', 'run', 'dni'
 ]);
 const CLAVES_INDIVIDUAL = ['alumno', 'alumnoNombre', 'idEstudiante', 'estudiante', 'nombreEstudiante'];
+// Valores centinela que el frontend usa para "curso completo": no son un alumno real.
+const SENTINELAS_CURSO = new Set(['__curso__']);
 
 function esClaveSensible(key) {
   return CLAVES_SENSIBLES.has(String(key).toLowerCase());
+}
+
+function esValorAlumno(v) {
+  return v !== undefined && v !== null && v !== ''
+    && !SENTINELAS_CURSO.has(String(v).trim().toLowerCase());
 }
 
 function limpiar(valor) {
@@ -30,10 +37,13 @@ function limpiar(valor) {
 }
 
 function tieneAlumno(context) {
-  return CLAVES_INDIVIDUAL.some(k => {
-    const v = context[k];
-    return v !== undefined && v !== null && v !== '';
-  }) || context.modo === 'individual';
+  // '__CURSO__' es el centinela de "curso completo": gana sobre cualquier otra clave
+  const alumno = context.alumno;
+  if (alumno !== undefined && alumno !== null
+      && SENTINELAS_CURSO.has(String(alumno).trim().toLowerCase())) {
+    return false;
+  }
+  return CLAVES_INDIVIDUAL.some(k => esValorAlumno(context[k])) || context.modo === 'individual';
 }
 
 function sanitizarContexto(context) {
@@ -43,6 +53,10 @@ function sanitizarContexto(context) {
   const modo = tieneAlumno(context) ? 'individual' : 'curso';
   const limpio = limpiar(context);
   limpio.modo = modo;
+  // 'rol' no es dato personal del alumno: se conserva (lo fija el backend desde el JWT)
+  if (limpio.rol !== undefined && limpio.rol !== null) {
+    limpio.rol = String(limpio.rol);
+  }
   return limpio;
 }
 

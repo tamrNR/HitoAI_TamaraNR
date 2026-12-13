@@ -133,7 +133,11 @@ exports.generarReporteAnalitica = async (req, res) => {
       const id = String(item?.id || '');
       const tipoGrafico = String(item?.tipoGrafico || '').trim();
       const chart = item?.chart || {};
-      const context = sanitizarContexto(item?.context || {});
+      // El rol sale del JWT (req.user), nunca del cliente
+      const contextConRol = { ...(item?.context || {}) };
+      delete contextConRol.rol;
+      if (req.user?.rol) contextConRol.rol = req.user.rol;
+      const context = sanitizarContexto(contextConRol);
 
       // Sanitizar ANTES de metrics: en heatmap las etiquetas del eje X son nombres
       // de alumnos y computed.brechas las copiaría a OpenAI y ai_analisis.

@@ -2,6 +2,24 @@
 const { sanitizarContexto } = require('../utils/sanitizarContexto');
 const { sanitizarChart } = require('../utils/sanitizarChart');
 
+// Límites explícitos de la llamada a OpenAI.
+// - timeout: 120 s por llamada (el SDK no tiene uno corto por defecto y una
+//   respuesta de razonamiento + JSON puede tardar; acota el peor caso).
+// - max_output_tokens: gpt-5-mini cuenta los tokens de razonamiento dentro de
+//   este tope. Con reasoning.effort 'low' el razonamiento es breve y la salida
+//   JSON típica es < ~1.500 tokens (análisis) o < ~3.000 (batch de ~7 gráficos),
+//   por lo que 4.000 / 8.000 dejan más del doble de holgura sin habilitar
+//   salidas desbocadas.
+// - reasoning.effort 'low': las tareas son de formato/extracción sobre datos
+//   ya calculados; no requieren razonamiento profundo.
+const OPENAI_TIMEOUT_MS = 120_000;
+const MAX_OUTPUT_TOKENS_ANALISIS = 4000;
+const MAX_OUTPUT_TOKENS_BATCH = 8000;
+
+function paramsRazonamiento(model) {
+  return String(model).startsWith('gpt-5') ? { reasoning: { effort: 'low' } } : {};
+}
+
 // Prompt v2: reglas explícitas + un ejemplo (few-shot). Si se modifica, subir promptVersion
 // en analisisIA.controller.js para invalidar el caché de ai_analisis.
 const PROMPT_ANALISIS_V2 = [
@@ -29,7 +47,8 @@ async function generarAnalisisDesdeDatos({ chart, context }, clientOverride = nu
   const { default: OpenAI } = await import('openai');
 
   const client = clientOverride || new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY
+    apiKey: process.env.OPENAI_API_KEY,
+    timeout: OPENAI_TIMEOUT_MS
   });
 
   const model = process.env.OPENAI_MODEL || 'gpt-5-mini';
@@ -37,6 +56,8 @@ async function generarAnalisisDesdeDatos({ chart, context }, clientOverride = nu
   try {
     const resp = await client.responses.create({
       model,
+      max_output_tokens: MAX_OUTPUT_TOKENS_ANALISIS,
+      ...paramsRazonamiento(model),
       input: [
         {
           role: 'system',
@@ -94,9 +115,10 @@ async function generarAnalisisDesdeDatos({ chart, context }, clientOverride = nu
 
 async function generarInsightsBatch(items) {
   const { default: OpenAI } = await import('openai');
-  
-  const client = new OpenAI({ 
-    apiKey: process.env.OPENAI_API_KEY
+
+  const client = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY,
+    timeout: OPENAI_TIMEOUT_MS
   });
 
   const model = process.env.OPENAI_MODEL || 'gpt-5-mini';
@@ -106,6 +128,8 @@ async function generarInsightsBatch(items) {
   try {
     const resp = await client.responses.create({
       model,
+      max_output_tokens: MAX_OUTPUT_TOKENS_BATCH,
+      ...paramsRazonamiento(model),
       input: [
         {
           role: 'system',
@@ -158,9 +182,10 @@ async function generarInsightsBatch(items) {
 
 async function generarResumenCriticoBatch(items) {
   const { default: OpenAI } = await import('openai');
-  
-  const client = new OpenAI({ 
-    apiKey: process.env.OPENAI_API_KEY
+
+  const client = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY,
+    timeout: OPENAI_TIMEOUT_MS
   });
 
   const model = process.env.OPENAI_MODEL || 'gpt-5-mini';
@@ -170,6 +195,8 @@ async function generarResumenCriticoBatch(items) {
   try {
     const resp = await client.responses.create({
       model,
+      max_output_tokens: MAX_OUTPUT_TOKENS_BATCH,
+      ...paramsRazonamiento(model),
       input: [
         {
           role: 'system',

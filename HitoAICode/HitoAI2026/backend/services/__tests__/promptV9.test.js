@@ -57,8 +57,9 @@ for (const frag of [
   '11. analysis_text: máximo 140 palabras',
   'y, solo si hay algo destacable, una frase sobre lo que va bien',
   '12. recommendations: entre 1 y 5',
-  'máximo 50 palabras cada una',
-  '[Corto plazo|Mediano plazo] Acción — Dónde — Metodología sugerida — Motivo (con cifra) — Responsable sugerido — Cómo verificar',
+  'máximo 80 palabras cada una',
+  '[Corto plazo|Mediano plazo] Acción — Qué falló — Qué hacer primero — Metodología sugerida — Responsable sugerido — Cómo verificar',
+  'En "Qué hacer primero" prioriza el contenido de menor orden',
   'Genera recomendaciones SOLO para hallazgos reales',
   'Nunca recomiendes intervenir, revisar instrumentos ni reforzar algo cuyo logro esté sobre el umbral',
   'Si todo está sobre el umbral, entrega una sola recomendación de seguimiento',
@@ -77,11 +78,12 @@ for (const frag of [
   'evaluación formativa con rúbrica',
   'tutoría individual',
   'no agregues frases de validación o descargo',
-  '19. En \'Dónde\' cita los contenidos o indicadores de chart.computed.contenidosCriticos',
-  'con su logro',
-  'Contenido X, indicador Y: 28 %',
-  'No inventes nombres de contenidos',
-  'revisar los contenidos asociados a {competencia}'
+  '19. En "Qué falló" cita los ítems de chart.computed.detalleCritico',
+  'nivelRubrica',
+  'descriptores de rúbrica distintos de nivelRubrica ni nombres de evaluaciones',
+  'revisar los contenidos asociados a {competencia}',
+  '20. Si un ítem de chart.computed.detalleCritico tiene pendiente=true',
+  'completar esa evaluación pendiente, nunca un reforzamiento'
 ]) {
   assert.ok(sistema.includes(frag), `falta en prompt: ${frag.slice(0, 60)}`);
 }
@@ -91,11 +93,11 @@ console.log('✅ Reglas 11-19 presentes\n');
 assert.ok(sistema.includes('Ejemplo de entrada:'));
 assert.ok(sistema.includes('Ejemplo de salida:'));
 assert.ok(sistema.includes('"rol":"Jefe de Carrera"'), 'el ejemplo incluye rol');
-assert.ok(sistema.includes('"contenidosCriticos"'), 'el ejemplo de entrada incluye contenidosCriticos');
+assert.ok(sistema.includes('"detalleCritico"'), 'el ejemplo de entrada incluye detalleCritico');
 assert.ok(sistema.includes('[Corto plazo] Completar evaluaciones pendientes'), 'la salida de ejemplo usa el formato nuevo');
-assert.ok(sistema.includes('— Dónde —'), 'el ejemplo de salida incluye el campo Dónde');
+assert.ok(sistema.includes('Reforzamiento focalizado — CD1: Contenido'), 'el ejemplo cita detalleCritico en "Qué falló"');
+assert.ok(sistema.includes('Control 1') && sistema.includes('En desarrollo'), 'el ejemplo cita evaluación y nivelRubrica');
 assert.ok(sistema.includes('Evaluación formativa con rúbrica'), 'el ejemplo usa metodología del catálogo');
-assert.ok(sistema.includes('Análisis de argumentos') && sistema.includes('Identifica premisas'), 'el ejemplo cita contenido e indicador con logro');
 console.log('✅ Ejemplo few-shot actualizado\n');
 
 // ── Instrucciones por tipo de gráfico ───────────────────────────────────────
@@ -142,4 +144,4 @@ const hmRa = await capturarSistema({
 assert.ok(hmRa.includes('resultados de aprendizaje (RA)'), 'heatmap vista RA');
 console.log('✅ Heatmap: instrucciones usan computed y distinguen vista competencias/RA\n');
 
-console.log('PROMPT V11 APROBADO: reglas nuevas, bloque por tipo y ejemplo actualizado.');
+console.log('PROMPT V12 APROBADO: reglas nuevas, bloque por tipo y ejemplo actualizado.');

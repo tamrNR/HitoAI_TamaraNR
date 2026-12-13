@@ -21,14 +21,25 @@ require.cache[connectionPath] = {
   }
 };
 
-// Stub de db/pool para contenidosCriticos.service
+// Stub de db/pool para detalleCritico.service
 const poolPath = require.resolve('../../db/pool');
 require.cache[poolPath] = {
   id: poolPath, filename: poolPath, loaded: true,
   exports: {
-    query: async () => [[
-      { competencia: 'CD1 · Pensamiento crítico', contenido: 'Núcleo X', indicador: 'Identifica premisas', logro: 40 }
-    ]]
+    query: async (sql) => {
+      if (/FROM criterio/i.test(sql)) {
+        return [[{ ind: 11, Nombre: 'En desarrollo', R_Min: 1, R_Max: 2 }, { ind: 11, Nombre: 'Logrado', R_Min: 3, R_Max: 4 }]];
+      }
+      return [[
+        {
+          col_clave: 'CD1', col_label: 'CD1 · Pensamiento crítico',
+          Nucleo_Tematico: '1. Argumentación', ID_Contenido: 3, ID_Indicador: 11,
+          indicador: 'Identifica premisas', Puntaje_Max: 4,
+          logro: 40, num_evaluaciones: 2, obtenido_promedio: 2, pendiente: 0,
+          ev_nombre: 'Control 1', ev_tipo: 'Prueba', ev_instancia: 1, peor_obtenido: 1
+        }
+      ]];
+    }
   }
 };
 
@@ -52,15 +63,13 @@ const req = {
   body: {
     charts: [
       {
-        id: 'chart_tramos',
-        tipoGrafico: 'tramos',
+        id: 'chart_barras',
+        tipoGrafico: 'barras',
         chart: {
-          chartTitle: 'Competencias del Perfil de Egreso',
+          chartTitle: 'Barras: Alumno vs Promedio',
           x: { labels: ['CD1'] },
           series: [
-            { name: 'Satisfactorio %', data: [50] },
-            { name: 'Suficiente %', data: [30] },
-            { name: 'Deficiente %', data: [20] }
+            { name: 'Promedio General', data: [50] }
           ],
           extra: { filas: [], modoCurso: true }
         },
@@ -96,11 +105,11 @@ assert.ok(!('alumno' in ctx), 'clave alumno eliminada');
 assert.strictEqual(insertParams?.promptVersion, 'export_v2', 'promptVersion cache debe ser export_v2');
 assert.strictEqual(insertParams?.resultadoJson?.critico, 'crítico de prueba');
 
-// contenidosCriticos solo en el chart privado (OpenAI/caché), sanitizado
-const cc = itemsEnviados[0].chart?.computed?.contenidosCriticos;
-assert.ok(Array.isArray(cc) && cc.length === 1, 'chart privado debe llevar computed.contenidosCriticos');
-assert.deepStrictEqual(Object.keys(cc[0]).sort(), ['competencia', 'contenido', 'indicador', 'logro']);
-assert.ok(!JSON.stringify(cc).includes('20268128K'), 'sin datos de estudiante en computed');
-console.log('✅ /exportar: context.rol = "Jefe de Carrera" desde el JWT; modo curso con __CURSO__; contenidosCriticos solo en chart privado; promptVersion export_v2\n');
+// detalleCritico solo en el chart privado (OpenAI/caché), sanitizado
+const dc = itemsEnviados[0].chart?.computed?.detalleCritico;
+assert.ok(Array.isArray(dc) && dc.length === 1, 'chart privado debe llevar computed.detalleCritico');
+assert.ok(dc[0].evaluacion && 'nivelRubrica' in dc[0] && 'orden' in dc[0], 'detalle completo');
+assert.ok(!JSON.stringify(dc).includes('20268128K'), 'sin datos de estudiante en computed');
+console.log('✅ /exportar: context.rol = "Jefe de Carrera" desde el JWT; modo curso con __CURSO__; detalleCritico solo en chart privado; promptVersion export_v2\n');
 
 console.log('ROL EN EXPORT APROBADO: cada item del batch lleva el rol autenticado y modo curso correcto.');

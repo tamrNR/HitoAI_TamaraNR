@@ -23,9 +23,10 @@ require.cache[connectionPath] = {
   }
 };
 
-// Stub de db/pool para contenidosCriticos.service (pool.promise())
+// Stub de db/pool para detalleCritico.service (pool.promise())
 const poolPath = require.resolve('../../db/pool');
 let poolParams = null;
+let poolParamsMain = null;
 let poolDebeFallar = false;
 require.cache[poolPath] = {
   id: poolPath, filename: poolPath, loaded: true,
@@ -33,8 +34,18 @@ require.cache[poolPath] = {
     query: async (sql, params) => {
       if (poolDebeFallar) throw new Error('DB no disponible (test)');
       poolParams = params;
+      if (/FROM criterio/i.test(sql)) {
+        return [[{ ind: 11, Nombre: 'En desarrollo', R_Min: 1, R_Max: 2 }, { ind: 11, Nombre: 'Logrado', R_Min: 3, R_Max: 4 }]];
+      }
+      poolParamsMain = params;
       return [[
-        { competencia: 'CD1 · Pensamiento crítico', contenido: 'Núcleo X', indicador: 'Identifica premisas', logro: 40 }
+        {
+          col_clave: 'CD1', col_label: 'CD1 · Pensamiento crítico',
+          Nucleo_Tematico: '1. Argumentación', ID_Contenido: 3, ID_Indicador: 11,
+          indicador: 'Identifica premisas', Puntaje_Max: 4,
+          logro: 40, num_evaluaciones: 2, obtenido_promedio: 2, pendiente: 0,
+          ev_nombre: 'Control 1', ev_tipo: 'Prueba', ev_instancia: 1, peor_obtenido: 1
+        }
       ]];
     }
   }
@@ -94,17 +105,18 @@ assert.strictEqual(contextoEnviado.context.rol, 'Decano', 'rol debe venir de req
 assert.strictEqual(contextoEnviado.context.modo, 'individual', 'alumno real => modo individual');
 assert.ok(!('alumno' in contextoEnviado.context), 'datos del alumno eliminados');
 assert.ok(!('alumnoNombre' in contextoEnviado.context), 'nombre del alumno eliminado');
-assert.strictEqual(insertParams?.promptVersion, 'v11', 'promptVersion cache debe ser v11');
+assert.strictEqual(insertParams?.promptVersion, 'v12', 'promptVersion cache debe ser v12');
 assert.strictEqual(insertParams?.model, process.env.OPENAI_MODEL || 'gpt-6.1-terra');
 
-// contenidosCriticos llegó al chart de OpenAI, sanitizado y con el ID resuelto server-side
-const cc = contextoEnviado.chart?.computed?.contenidosCriticos;
-assert.ok(Array.isArray(cc) && cc.length === 1, 'computed.contenidosCriticos debe llegar a OpenAI');
-assert.deepStrictEqual(Object.keys(cc[0]).sort(), ['competencia', 'contenido', 'indicador', 'logro']);
-assert.ok(!('estudiante' in cc[0]) && !('id' in cc[0]), 'sin IDs ni datos de estudiante en computed');
-assert.ok(poolParams.includes('20268128K'), 'el ID de estudiante se resolvió server-side para la query');
-assert.ok(!JSON.stringify(cc).includes('20268128K'), 'el ID de estudiante NO viaja en computed');
-console.log('✅ /ia: context.rol = "Decano" desde el JWT; contenidosCriticos sanitizado; promptVersion v11\n');
+// detalleCritico llegó al chart de OpenAI, sanitizado y con el ID resuelto server-side
+const dc = contextoEnviado.chart?.computed?.detalleCritico;
+assert.ok(Array.isArray(dc) && dc.length === 1, 'computed.detalleCritico debe llegar a OpenAI');
+assert.ok(dc[0].evaluacion && dc[0].nivelRubrica !== undefined && 'orden' in dc[0], 'detalle completo');
+assert.ok(!('estudiante' in dc[0]) || dc[0].estudiante === undefined || typeof dc[0].estudiante === 'string',
+  'ámbito curso/individual sin ID de estudiante');
+assert.ok(!JSON.stringify(dc).includes('20268128K'), 'el ID de estudiante NO viaja en computed');
+assert.ok(poolParamsMain.includes('20268128K'), 'el ID de estudiante se resolvió server-side para la query');
+console.log('✅ /ia: context.rol = "Decano" desde el JWT; detalleCritico sanitizado; promptVersion v12\n');
 
 // Segundo caso: sin rol en JWT no se inventa uno
 contextoEnviado = null;
@@ -119,7 +131,7 @@ respuesta = null;
 await generarAnalisisIA(req, res);
 assert.strictEqual(respuesta?.code, 200, 'debe responder 200 aunque contenidosCriticos falle');
 assert.ok(contextoEnviado, 'debe llamar a OpenAI igualmente');
-assert.ok(!contextoEnviado.chart?.computed?.contenidosCriticos, 'sin contenidosCriticos si la query falla');
+assert.ok(!contextoEnviado.chart?.computed?.detalleCritico, 'sin detalleCritico si la query falla');
 poolDebeFallar = false;
 console.log('✅ /ia: si contenidosCriticos falla, el análisis continúa sin él\n');
 

@@ -207,10 +207,21 @@ async function generarInsightsBatch(items) {
   }
 }
 
-async function generarResumenCriticoBatch(items) {
+// Prompt export_v2: resumen crítico para el PDF. Extensión acotada
+// (1 frase, ~25 palabras por campo) y acciones del mismo catálogo que el
+// análisis en pantalla. Si se modifica, subir promptVersion en
+// reporteExport.controller.js para invalidar el caché de ai_analisis.
+const PROMPT_RESUMEN_CRITICO_V2 =
+  'Eres un asistente que entrega, por cada gráfico, dos campos breves en español: máximo 1 frase y unas 25 palabras por campo. ' +
+  '"critico": la competencia o el RA más débil, con su cifra y el umbral si existe. ' +
+  '"solucion": una acción concreta del catálogo (reforzamiento focalizado; tutoría entre pares; retroalimentación individual; reevaluación dirigida; revisión de instrumentos o rúbricas; ajuste de la secuencia de contenidos; revisión del umbral; completar evaluaciones pendientes), vinculada al hallazgo y dirigida al rol de context.rol. ' +
+  'Usa SOLO los datos entregados: no inventes cifras ni escribas causas como si fueran hechos. Los objetos chart incluyen métricas en chart.computed. ' +
+  'Si todos los datos están sin información, "critico" debe decir "No disponible: sin evaluaciones suficientes" y "solucion" "Completar las evaluaciones pendientes".';
+
+async function generarResumenCriticoBatch(items, clientOverride = null) {
   const { default: OpenAI } = await import('openai');
 
-  const client = new OpenAI({
+  const client = clientOverride || new OpenAI({
     apiKey: process.env.OPENAI_API_KEY,
     timeout: OPENAI_TIMEOUT_MS
   });
@@ -228,7 +239,7 @@ async function generarResumenCriticoBatch(items) {
         {
           role: 'system',
           content:
-            'Eres un asistente que entrega, por cada gráfico, dos campos breves en español: "critico" (la métrica o competencia más débil encontrada, máx 1 frase) y "solucion" (una acción concreta y breve para mejorarla, máx 1 frase). Usa SOLO los datos entregados. Los objetos chart incluyen métricas en chart.computed.'
+            PROMPT_RESUMEN_CRITICO_V2
         },
         { role: 'user', content: JSON.stringify({ items: payload }) }
       ],

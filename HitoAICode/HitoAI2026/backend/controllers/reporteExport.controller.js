@@ -53,7 +53,7 @@ function buildFallback(m) {
   const valText = (valor !== null && valor !== undefined) ? `${valor}%` : 'un nivel bajo';
   return {
     critico: `Mejorar ${label}: actualmente ${valText}`,
-    solucion: 'Priorizar reforzamiento y práctica dirigida en esta competencia.'
+    solucion: `Reforzamiento focalizado en ${label} — verificar el logro en la próxima evaluación.`
   };
 }
 
@@ -123,7 +123,7 @@ exports.generarReporteAnalitica = async (req, res) => {
       return res.status(400).json({ message: 'No se proporcionaron gráficos' });
     }
 
-    const promptVersion = 'export_v1';
+    const promptVersion = 'export_v2';
     const hits = [];
     const misses = [];
 

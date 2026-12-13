@@ -29,8 +29,9 @@ openai.generarResumenCriticoBatch = async (items) => {
 };
 
 const repo = require('../../services/aiAnalisis.repository.js');
+let insertParams = null;
 repo.findByHash = async () => null;
-repo.insertAnalisis = async () => ({ id: 1 });
+repo.insertAnalisis = async (params) => { insertParams = params; return { id: 1 }; };
 
 const { generarReporteAnalitica } = require('../reporteExport.controller.js');
 
@@ -81,6 +82,8 @@ const ctx = itemsEnviados[0].context;
 assert.strictEqual(ctx.rol, 'Jefe de Carrera', 'rol debe venir de req.user, no del body');
 assert.strictEqual(ctx.modo, 'curso', "alumno '__CURSO__' => modo curso en export");
 assert.ok(!('alumno' in ctx), 'clave alumno eliminada');
-console.log('✅ /exportar: context.rol = "Jefe de Carrera" desde el JWT; modo curso con __CURSO__\n');
+assert.strictEqual(insertParams?.promptVersion, 'export_v2', 'promptVersion cache debe ser export_v2');
+assert.strictEqual(insertParams?.resultadoJson?.critico, 'crítico de prueba');
+console.log('✅ /exportar: context.rol = "Jefe de Carrera" desde el JWT; modo curso con __CURSO__; promptVersion export_v2\n');
 
 console.log('ROL EN EXPORT APROBADO: cada item del batch lleva el rol autenticado y modo curso correcto.');

@@ -67,7 +67,7 @@ describe('AuthGuard — redirección por rol', () => {
     setSession('Administrador');
     const { guard, urls } = makeGuard();
     guard.canActivate(fakeRoute({ role: ['Comité Curricular'] }), fakeState('/comite'));
-    expect(urls).toEqual(['/admin/usuarios']);
+    expect(urls).toEqual(['/admin/carreras']);
   });
 
   it('Jefe de Carrera sin acceso redirige a /admin/asignaturas', () => {

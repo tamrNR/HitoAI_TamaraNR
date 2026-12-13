@@ -56,7 +56,7 @@ export class AuthGuard implements CanActivate {
 
     switch (rolNormalizado) {
       case 'administrador':
-        return '/admin/usuarios';
+        return '/admin/carreras';
       case 'jefe de carrera':
         return '/admin/asignaturas';
       case 'profesor':

@@ -30,8 +30,8 @@ export const routes: Routes = [
   // ==============================
   // ADMINISTRADOR
   // ==============================
-  // /admin no tiene página propia: entra directo a Usuarios (guard en la ruta destino)
-  { path: 'admin', redirectTo: 'admin/usuarios', pathMatch: 'full' },
+  // /admin no tiene página propia: entra directo a Carreras (guard en la ruta destino)
+  { path: 'admin', redirectTo: 'admin/carreras', pathMatch: 'full' },
   {
     path: 'admin/carreras',
     canActivate: [AuthGuard],

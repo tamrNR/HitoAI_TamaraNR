@@ -46,7 +46,7 @@ export class LoginComponent {
         if (res.carreraId != null) localStorage.setItem('carreraId', String(res.carreraId));
         if (res.facultadId != null) localStorage.setItem('facultadId', String(res.facultadId));
 
-        if (rol === 'administrador') this.router.navigate(['/admin/usuarios']);
+        if (rol === 'administrador') this.router.navigate(['/admin/carreras']);
         else if (rol === 'jefe de carrera') this.router.navigate(['/admin/asignaturas']);
         else if (rol === 'profesor') this.router.navigate(['/profesor/asignaturas']);
         else if (rol === 'comite curricular') this.router.navigate(['/comite']);

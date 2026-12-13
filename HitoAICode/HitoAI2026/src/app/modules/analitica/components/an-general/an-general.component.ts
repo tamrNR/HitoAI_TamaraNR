@@ -12,7 +12,6 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { ChartConfiguration, ChartData, ChartType, Chart } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { forkJoin } from 'rxjs';
-import jsPDF from 'jspdf';
 import { AnaliticaService } from '../../services/analitica.service';
 import { InscripcionService, AlumnoCurso } from '../../../../services/inscripcion.service';
 
@@ -1681,79 +1680,6 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
       },
       error: () => { this.pdfLoading = false; alert('No se pudo generar el reporte.'); }
     });
-  }
-
-  private clampLines(doc: jsPDF, text: string, maxWidth: number, maxLines: number): string[] {
-    const lines = doc.splitTextToSize(text, maxWidth) as string[];
-    if (lines.length <= maxLines) return lines;
-    const cut = lines.slice(0, maxLines);
-    cut[maxLines - 1] += '…';
-    return cut;
-  }
-
-  private cachedLogoDataUrl: string | null = null;
-  private async loadAssetAsDataUrl(url: string): Promise<string> {
-    const res  = await fetch(url);
-    const blob = await res.blob();
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload  = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  }
-  private async getLogoDataUrl(): Promise<string> {
-    if (this.cachedLogoDataUrl) return this.cachedLogoDataUrl;
-    try { this.cachedLogoDataUrl = await this.loadAssetAsDataUrl('assets/1-Logo UNACH-02.webp'); }
-    catch { this.cachedLogoDataUrl = ''; }
-    return this.cachedLogoDataUrl;
-  }
-
-  private addHeaderWithLogo(doc: jsPDF, logoDataUrl: string): void {
-    const margin = 10;
-    if (logoDataUrl) {
-      const logoW = 22;
-      const props = doc.getImageProperties(logoDataUrl);
-      const logoH = (logoW * (props as any).height) / (props as any).width;
-      doc.addImage(logoDataUrl, 'PNG', margin, 8, logoW, logoH);
-      const tx = margin + logoW + 6;
-      doc.setFont('helvetica', 'bold');   doc.setFontSize(14); doc.text('INFORME ANALÍTICA', tx, 14);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(new Date().toLocaleString(), tx, 19);
-    } else {
-      doc.setFont('helvetica', 'bold');   doc.setFontSize(14); doc.text('INFORME ANALÍTICA', margin, 14);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(new Date().toLocaleString(), margin, 19);
-    }
-  }
-
-  private async generatePdf(charts: Array<{ id: string; title: string; canvasDataUrl: string }>, insightsMap: Map<string, string>): Promise<void> {
-    const chartsLimited = charts.slice(0, 4);
-    const doc   = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
-    const pageW = doc.internal.pageSize.getWidth();
-    const pageH = doc.internal.pageSize.getHeight();
-    const logoDataUrl = await this.getLogoDataUrl();
-    this.addHeaderWithLogo(doc, logoDataUrl);
-    const margin = 10, gap = 6;
-    const colW = (pageW - margin * 2 - gap) / 2;
-    const chartH = 55, pad = 3;
-    let y = 28;
-    const titleFont = 10, bodyFont = 9;
-    for (let i = 0; i < chartsLimited.length; i++) {
-      const c   = chartsLimited[i];
-      const col = i % 2;
-      const x   = margin + col * (colW + gap);
-      const insight   = insightsMap.get(c.id) || 'Sin insight disponible.';
-      doc.setFontSize(bodyFont);
-      const textLines = this.clampLines(doc, `Insight IA: ${insight}`, colW, 2);
-      const titleH    = titleFont * 0.6;
-      const lineH     = 4;
-      const cardH     = titleH + pad + chartH + pad + textLines.length * lineH + pad;
-      if (y + cardH > pageH - margin) break;
-      doc.setFont('helvetica', 'bold');   doc.setFontSize(titleFont); doc.text(c.title, x, y);
-      if (c.canvasDataUrl) doc.addImage(c.canvasDataUrl, 'PNG', x, y + pad, colW, chartH, undefined, 'FAST');
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(bodyFont);  doc.text(textLines as any, x, y + pad + chartH + pad + 3);
-      if (col === 1 || i === chartsLimited.length - 1) y += cardH + 6;
-    }
-    doc.save('informe-analitica.pdf');
   }
 }
 

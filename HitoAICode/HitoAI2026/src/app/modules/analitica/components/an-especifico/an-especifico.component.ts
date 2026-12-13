@@ -1553,7 +1553,8 @@ export class AnEspecificoComponent implements OnInit, OnDestroy {
           { name: 'Distancia al umbral (%)', unit: '%', values: this.bubbleRaw.map((d: any) => d.sinDatos ? null : Number(d.y)) }
         ],
         extra: {
-          cumpleUmbral: this.bubbleRaw.map((d: any) => ({ competencia: d.competencia, cumple: d.cumpleUmbral }))
+          cumpleUmbral: this.bubbleRaw.map((d: any) => ({ competencia: d.competencia, cumple: d.cumpleUmbral })),
+          pesoCurricular: this.bubbleRaw.map((d: any) => ({ competencia: d.competencia, indicadores: Number(d.pesoReal ?? 0) }))
         }
       };
     } else if (this.tipoGrafico === 'heatmap' && this.heatmapData && (this.heatmapData as any).filas && (this.heatmapData as any).competencias) {

@@ -1550,6 +1550,10 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
           chartTitle: 'Logro vs. Distancia al Umbral',
           extra: {
             umbral: umbralBurbujas,
+            pesoCurricular: itemsBurbujas.map((d: any) => ({
+              competencia: d.competencia || d.nombre,
+              indicadores: Number(d.pesoReal ?? d.indicadores ?? 0)
+            })),
             items: itemsBurbujas.map((d: any) => ({
               competencia: d.competencia || d.nombre,
               x: Number(d.x ?? 0),

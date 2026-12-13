@@ -56,15 +56,24 @@ console.log('✅ Regla 5 nueva (Hipótesis a revisar) presente, antigua ausente\
 for (const frag of [
   '11. analysis_text: máximo 140 palabras',
   'y, solo si hay algo destacable, una frase sobre lo que va bien',
-  '12. recommendations: entre 2 y 4',
-  '[Corto plazo|Mediano plazo] Acción — Motivo (con cifra) — Responsable sugerido — Cómo verificar',
+  '12. recommendations: entre 3 y 5',
+  'máximo 50 palabras cada una',
+  '[Corto plazo|Mediano plazo] Acción — Dónde — Metodología sugerida — Motivo (con cifra) — Responsable sugerido — Cómo verificar',
   '13. Elige las acciones SOLO de este catálogo',
   'reevaluación dirigida',
   '14. Si hay datos "No disponible" o evaluaciones pendientes, la primera recomendación es completar esas evaluaciones',
   '15. Ajusta el enfoque al rol',
   'Comité Curricular (RA, indicadores, umbral y secuencia de contenidos)',
   '16. Estudiantes solo por su alias',
-  '17. alerts: máximo 3, una línea cada una'
+  '17. alerts: máximo 3, una línea cada una',
+  '18. La metodología sugerida se elige SOLO de este catálogo',
+  'aprendizaje basado en problemas',
+  'evaluación formativa con rúbrica',
+  'tutoría individual',
+  'no la presentes como causa ni como hecho',
+  '19. En \'Dónde\' cita los contenidos o indicadores de chart.computed.contenidosCriticos',
+  'No inventes nombres de contenidos',
+  'revisar los contenidos asociados a {competencia}'
 ]) {
   assert.ok(sistema.includes(frag), `falta en prompt: ${frag.slice(0, 60)}`);
 }
@@ -75,6 +84,8 @@ assert.ok(sistema.includes('Ejemplo de entrada:'));
 assert.ok(sistema.includes('Ejemplo de salida:'));
 assert.ok(sistema.includes('"rol":"Jefe de Carrera"'), 'el ejemplo incluye rol');
 assert.ok(sistema.includes('[Corto plazo] Completar evaluaciones pendientes'), 'la salida de ejemplo usa el formato nuevo');
+assert.ok(sistema.includes('— Dónde —'), 'el ejemplo de salida incluye el campo Dónde');
+assert.ok(sistema.includes('Evaluación formativa con rúbrica'), 'el ejemplo usa metodología del catálogo');
 console.log('✅ Ejemplo few-shot actualizado\n');
 
 // ── Instrucciones por tipo de gráfico ───────────────────────────────────────
@@ -95,7 +106,14 @@ for (const [tipo, esperado] of casos) {
     assert.ok(!s.includes('Instrucciones para este tipo de gráfico'), 'tipo desconocido: sin bloque extra');
   }
 }
-console.log('✅ Bloque por tipo presente para radar/barras/burbujas/lineas/evolucion/tramos; ausente si desconocido\n');
+// Barras/radar: regla de top-3 competencias críticas
+for (const tipo of ['barras', 'radar']) {
+  const s = await capturarSistema({ chart: chartSimple, context: {}, tipoGrafico: tipo });
+  assert.ok(s.includes('las 3 competencias más críticas'), `${tipo}: falta regla top-3`);
+  assert.ok(s.includes('No listes todas las competencias'), `${tipo}: falta prohibición de listar todas`);
+  assert.ok(s.includes('prevalece sobre la regla 7'), `${tipo}: falta cláusula de precedencia`);
+}
+console.log('✅ Bloque por tipo presente; barras/radar limitan a top-3 competencias\n');
 
 // Heatmap: menciona vista competencias vs RA
 const hmComp = await capturarSistema({

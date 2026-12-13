@@ -73,9 +73,9 @@ assert.strictEqual(contextoEnviado.context.rol, 'Decano', 'rol debe venir de req
 assert.strictEqual(contextoEnviado.context.modo, 'individual', 'alumno real => modo individual');
 assert.ok(!('alumno' in contextoEnviado.context), 'datos del alumno eliminados');
 assert.ok(!('alumnoNombre' in contextoEnviado.context), 'nombre del alumno eliminado');
-assert.strictEqual(insertParams?.promptVersion, 'v9', 'promptVersion cache debe ser v9');
+assert.strictEqual(insertParams?.promptVersion, 'v10', 'promptVersion cache debe ser v10');
 assert.strictEqual(insertParams?.model, process.env.OPENAI_MODEL || 'gpt-6.1-terra');
-console.log('✅ /ia: context.rol = "Decano" desde el JWT; rol del cliente ignorado; promptVersion v9\n');
+console.log('✅ /ia: context.rol = "Decano" desde el JWT; rol del cliente ignorado; promptVersion v10\n');
 
 // Segundo caso: sin rol en JWT no se inventa uno
 contextoEnviado = null;

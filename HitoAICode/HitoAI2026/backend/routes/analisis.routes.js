@@ -95,56 +95,7 @@ router.get('/curso', scopeQueryAsignatura, (req, res) => {
 });
 
 // =========================================
-// 2. ANÁLISIS POR ESTUDIANTE
-// Ejemplo: /api/analisis/estudiante?asignatura=TIS800&anio=2025&semestre=8&estudiante=20268128K
-// =========================================
-router.get('/estudiante', scopeQueryAsignatura, (req, res) => {
-  const { asignatura, anio, semestre, estudiante } = req.query;
-
-  if (!asignatura || !anio || !semestre || !estudiante) {
-    return res.status(400).json({ error: 'Faltan parámetros: asignatura, anio, semestre o estudiante.' });
-  }
-
-  const params = [
-    String(asignatura).trim(),
-    String(anio).trim(),
-    String(semestre).trim(),
-    String(estudiante).trim()
-  ];
-
-  const sql = `
-    SELECT ID_Estudiante, Estudiante, ID_Evaluacion, Evaluacion,
-           ID_RA, RA, ID_Competencia, Competencia, Porcentaje_Logro
-    FROM vw_logro_estudiante
-    WHERE CAST(ID_Asignatura AS CHAR) = ?
-      AND CAST(Anio AS CHAR) = ?
-      AND CAST(Semestre AS CHAR) = ?
-      AND CAST(ID_Estudiante AS CHAR) = ?
-    ORDER BY RA;
-  `;
-
-  connection.query(sql, params, (err, rows) => {
-    if (err) {
-      console.error('❌ Error en consulta Estudiante:', err?.message || err);
-      return res.status(500).json({ error: 'Error al obtener datos del estudiante' });
-    }
-
-    if (!rows.length) {
-      return res.json([]);
-    }
-
-    const data = rows.map(r => ({
-      ...r,
-      Nivel: calcularNivel(r.Porcentaje_Logro),
-      Brecha: +(100 - Number(r.Porcentaje_Logro)).toFixed(1)
-    }));
-
-    res.json(data);
-  });
-});
-
-// =========================================
-// 3. ANÁLISIS CON IA A PARTIR DE DATOS DE GRÁFICO
+// 2. ANÁLISIS CON IA A PARTIR DE DATOS DE GRÁFICO
 // POST /api/analisis/ia
 // =========================================
 router.post('/ia', iaLimiter,
@@ -152,7 +103,7 @@ router.post('/ia', iaLimiter,
   generarAnalisisIA);
 
 // =========================================
-// 4. OBTENER ANÁLISIS POR ID
+// 3. OBTENER ANÁLISIS POR ID
 // GET /api/analisis/:id
 // =========================================
 router.get('/:id', obtenerAnalisisPorId);

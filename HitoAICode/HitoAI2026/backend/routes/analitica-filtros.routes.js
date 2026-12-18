@@ -76,11 +76,12 @@ router.get('/planes', scopeCarrera((req) => req.query.carrera), async (req, res)
 router.get('/cohortes', async (req, res) => {
   console.log('[AnaliticaFiltros] 📡 GET /cohortes');
   const sql = `
-    SELECT DISTINCT i.Anio AS id, i.Anio AS nombre
-    FROM inscripcion i
-    WHERE i.Anio IS NOT NULL
-      AND (i.Estado = 'Activo' OR i.Estado IS NULL)
-    ORDER BY i.Anio DESC
+    SELECT DISTINCT e.Anio_Ingreso AS id, e.Anio_Ingreso AS nombre
+    FROM estudiante e
+    JOIN inscripcion i ON i.estudiante_ID_Estudiante = e.ID_Estudiante
+    WHERE e.Anio_Ingreso IS NOT NULL
+      AND i.Estado = 'Activo'
+    ORDER BY e.Anio_Ingreso DESC
   `;
   try {
     const [rows] = await pool.query(sql);
@@ -175,16 +176,22 @@ router.get('/alumnos', scopeAsignatura((req) => req.query.asignatura), async (re
     return res.status(400).json({ error: 'Faltan parámetros válidos: asignatura y cohorte' });
   }
   const sql = `
-    SELECT 
+    SELECT
       e.ID_Estudiante AS id,
-      CONCAT(e.Nombre, ' ', e.Apellido) AS nombre,
-      i.Anio AS anio_inscripcion,
-      i.Semestre AS semestre_inscripcion
+      CONCAT(e.Nombre, ' ', e.Apellido) AS nombre
     FROM inscripcion i
     JOIN estudiante e ON e.ID_Estudiante = i.estudiante_ID_Estudiante
     WHERE i.asignatura_ID_Asignatura = ?
-      AND i.Anio = ?
-      AND (i.Estado = 'Activo' OR i.Estado IS NULL)
+      AND e.Anio_Ingreso = ?
+      AND i.Estado = 'Activo'
+      AND NOT EXISTS (
+        SELECT 1 FROM inscripcion i2
+        WHERE i2.asignatura_ID_Asignatura = i.asignatura_ID_Asignatura
+          AND i2.estudiante_ID_Estudiante = i.estudiante_ID_Estudiante
+          AND i2.Estado = 'Activo'
+          AND (i2.Anio > i.Anio
+               OR (i2.Anio = i.Anio AND i2.ID_Inscripcion > i.ID_Inscripcion))
+      )
     ORDER BY e.Apellido, e.Nombre
   `;
   try {

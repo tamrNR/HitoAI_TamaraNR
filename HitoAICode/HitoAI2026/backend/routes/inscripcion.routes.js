@@ -54,7 +54,7 @@ router.get('/alumnos-curso', authorizeRoles(...ROLES_LECTURA), scopeAsignatura((
   }
 
   let sql = `
-  SELECT 
+  SELECT
     i.ID_Inscripcion      AS idInscripcion,
     i.Anio                AS anio,
     i.Semestre            AS semestre,
@@ -62,16 +62,30 @@ router.get('/alumnos-curso', authorizeRoles(...ROLES_LECTURA), scopeAsignatura((
     e.Nombre              AS nombre,
     e.Apellido            AS apellido
   FROM inscripcion i
-  JOIN estudiante e 
+  JOIN estudiante e
     ON e.ID_Estudiante = i.estudiante_ID_Estudiante
   WHERE i.asignatura_ID_Asignatura = ?
     AND i.Estado = 'Activo'
   `;
   const params = [asignatura];
+  // "anio" aquí es la COHORTE: año de ingreso del estudiante (Anio_Ingreso),
+  // no el año de la inscripción. Se sigue devolviendo i.Anio/i.Semestre reales.
   if (anio) {
-    sql += ' AND i.Anio = ?';
+    sql += ' AND e.Anio_Ingreso = ?';
     params.push(anio);
   }
+  // Un solo registro por alumno: su inscripción más reciente
+  // (mayor Anio; desempate por ID_Inscripcion).
+  sql += `
+    AND NOT EXISTS (
+      SELECT 1 FROM inscripcion i2
+      WHERE i2.asignatura_ID_Asignatura = i.asignatura_ID_Asignatura
+        AND i2.estudiante_ID_Estudiante = i.estudiante_ID_Estudiante
+        AND i2.Estado = 'Activo'
+        AND (i2.Anio > i.Anio
+             OR (i2.Anio = i.Anio AND i2.ID_Inscripcion > i.ID_Inscripcion))
+    )
+  `;
   sql += ' ORDER BY e.Apellido, e.Nombre';
 
   connection.query(sql, params, (err, rows) => {

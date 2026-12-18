@@ -713,13 +713,15 @@ router.get('/heatmap-curso', scopeQueryAsignatura, async (req, res) => {
 
     const mapaLogroAsignatura = new Map(logrosAsignatura.map(r => [r.competencia, r.logro]));
 
-    // CONSULTA 4: Alumnos inscritos (activos) en esta asignatura+año+semestre
+    // CONSULTA 4: Alumnos de la cohorte (año de ingreso) inscritos en esta
+    // asignatura+semestre. "anio" = estudiante.Anio_Ingreso; se agregan todos
+    // los años de inscripción de la cohorte para el semestre pedido.
     const [alumnos] = await connection.promise().query(`
       SELECT DISTINCT e.ID_Estudiante AS id, e.Nombre AS nombre, e.Apellido AS apellido
       FROM inscripcion insc
       JOIN estudiante e ON e.ID_Estudiante = insc.estudiante_ID_Estudiante
       WHERE insc.asignatura_ID_Asignatura = ?
-        AND insc.Anio = ?
+        AND e.Anio_Ingreso = ?
         AND insc.Semestre = ?
         AND insc.Estado = 'Activo'
       ORDER BY e.Apellido, e.Nombre
@@ -871,13 +873,13 @@ router.get('/heatmap-curso-ra', scopeQueryAsignatura, async (req, res) => {
     `, [asignatura]);
     const rasConCobertura = new Set((cobertura || []).map(r => Number(r.ra)));
 
-    // CONSULTA 3: Alumnos inscritos (activos) — idéntica a /heatmap-curso
+    // CONSULTA 3: Alumnos de la cohorte (año de ingreso) — idéntica a /heatmap-curso
     const [alumnos] = await connection.promise().query(`
       SELECT DISTINCT e.ID_Estudiante AS id, e.Nombre AS nombre, e.Apellido AS apellido
       FROM inscripcion insc
       JOIN estudiante e ON e.ID_Estudiante = insc.estudiante_ID_Estudiante
       WHERE insc.asignatura_ID_Asignatura = ?
-        AND insc.Anio = ?
+        AND e.Anio_Ingreso = ?
         AND insc.Semestre = ?
         AND insc.Estado = 'Activo'
       ORDER BY e.Apellido, e.Nombre
@@ -891,16 +893,19 @@ router.get('/heatmap-curso-ra', scopeQueryAsignatura, async (req, res) => {
     }
 
     // CONSULTA 4: Logro por alumno x RA (misma fórmula que vw_logro_*)
+    // Cohorte = e.Anio_Ingreso; se agregan todos los años de inscripción.
     const [logros] = await connection.promise().query(`
       SELECT insc.estudiante_ID_Estudiante AS estudiante,
              ind.ra_ID_RA                  AS ra,
              ROUND(AVG(ap.Obtenido / ind.Puntaje_Max * 100), 1) AS logro
       FROM aplicacion ap
       JOIN inscripcion insc ON insc.ID_Inscripcion = ap.inscripcion_ID_Inscripcion
+      JOIN estudiante   est  ON est.ID_Estudiante  = insc.estudiante_ID_Estudiante
       JOIN indicador   ind  ON ind.ID_Indicador   = ap.indicador_ID_Indicador
       WHERE insc.asignatura_ID_Asignatura = ?
-        AND insc.Anio = ?
+        AND est.Anio_Ingreso = ?
         AND insc.Semestre = ?
+        AND insc.Estado = 'Activo'
         AND ind.Puntaje_Max > 0
       GROUP BY insc.estudiante_ID_Estudiante, ind.ra_ID_RA
     `, [asignatura, year, sem]);
@@ -912,15 +917,18 @@ router.get('/heatmap-curso-ra', scopeQueryAsignatura, async (req, res) => {
 
     // CONSULTA 5: Logro de la asignatura por RA — promedio ponderado pooled
     // (cada aplicacion cuenta una vez), mismo criterio que vw_logro_competencia.
+    // Cohorte = e.Anio_Ingreso; se agregan todos los años de inscripción.
     const [logrosCurso] = await connection.promise().query(`
       SELECT ind.ra_ID_RA AS ra,
              ROUND(AVG(ap.Obtenido / ind.Puntaje_Max * 100), 1) AS logro
       FROM aplicacion ap
       JOIN inscripcion insc ON insc.ID_Inscripcion = ap.inscripcion_ID_Inscripcion
+      JOIN estudiante   est  ON est.ID_Estudiante  = insc.estudiante_ID_Estudiante
       JOIN indicador   ind  ON ind.ID_Indicador   = ap.indicador_ID_Indicador
       WHERE insc.asignatura_ID_Asignatura = ?
-        AND insc.Anio = ?
+        AND est.Anio_Ingreso = ?
         AND insc.Semestre = ?
+        AND insc.Estado = 'Activo'
         AND ind.Puntaje_Max > 0
       GROUP BY ind.ra_ID_RA
     `, [asignatura, year, sem]);

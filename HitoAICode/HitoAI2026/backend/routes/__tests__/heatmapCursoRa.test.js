@@ -44,7 +44,10 @@ const CURSO_LOGROS = [
   { ra: 2, logro: 50 }
 ];
 
+const SQL_LOG = [];
+
 function dispatch(sql, params) {
+  SQL_LOG.push(sql);
   if (/FROM asignatura a\s+JOIN carrera/i.test(sql)) {
     return ASIGNATURAS[params[0]] ? [ASIGNATURAS[params[0]]] : [];
   }
@@ -153,6 +156,16 @@ async function check(nombre, fn) {
     assert.deepStrictEqual(luis.valores['1'], { estado: 'con_datos', logro: 0 });
     assert.deepStrictEqual(luis.valores['2'], { estado: 'sin_evaluar', logro: null });
     assert.deepStrictEqual(luis.valores['3'], { estado: 'no_aplica', logro: null });
+  });
+
+  await check('cohorte = Anio_Ingreso: alumnos y logros filtran por año de ingreso, no insc.Anio', async () => {
+    const relevantes = SQL_LOG.filter(s => /inscripcion|estudiante|aplicacion/i.test(s));
+    assert.ok(relevantes.length >= 3, 'debieron ejecutarse consultas de alumnos y logros');
+    assert.ok(relevantes.some(s => /Anio_Ingreso/.test(s)), 'alguna query debe filtrar por Anio_Ingreso');
+    assert.ok(!relevantes.some(s => /insc\.Anio\s*=\s*\?/.test(s)), 'ninguna query debe filtrar por insc.Anio');
+    // Estado = 'Activo' en las consultas de inscripcion
+    const conInscripcion = relevantes.filter(s => /inscripcion/i.test(s));
+    assert.ok(conInscripcion.every(s => /Estado\s*=\s*'Activo'/.test(s)), 'toda consulta con inscripcion exige Estado Activo');
   });
 
   await check('la respuesta no expone ID_Estudiante ni RUT', async () => {

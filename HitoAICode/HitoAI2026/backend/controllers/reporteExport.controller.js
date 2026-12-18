@@ -5,6 +5,7 @@ const { findByHash, insertAnalisis } = require('../services/aiAnalisis.repositor
 const { generarResumenCriticoBatch } = require('../services/openai.service');
 const { sanitizarContexto } = require('../utils/sanitizarContexto');
 const { sanitizarChart } = require('../utils/sanitizarChart');
+const { recortarHeatmapParaOpenAI } = require('../utils/heatmapPayload');
 const {
   generarGraficoRadar,
   generarGraficoBurbujas,
@@ -16,32 +17,44 @@ const fs = require('fs');
 const path = require('path');
 const puppeteer = require('puppeteer');
 
-// Helper function to calculate real fallback
+// Helper function to calculate real fallback (por tipoGrafico, con interpretacion)
 function buildFallback(m) {
   const c = m.chart || {};
+  const computed = c.computed || {};
+  const tipo = m.tipoGrafico;
   let label = '';
   let valor = null;
-  
-  if (Array.isArray(c.series) && c.series.length >= 2 && Array.isArray(c.x?.labels)) {
-    const a = c.series[0]?.data || [];
-    const b = c.series[1]?.data || [];
+
+  if (tipo === 'heatmap') {
+    const casos = Array.isArray(computed.casosCriticos) ? computed.casosCriticos : [];
+    if (casos.length) {
+      label = casos[0].columna || '';
+      valor = casos[0].logro;
+    } else {
+      const filas = c.extra?.items?.filas || [];
+      const asig = filas.find(f => String(f?.tipo).toLowerCase() === 'asignatura');
+      const cols = c.extra?.items?.competencias || [];
+      let min = Infinity;
+      for (const col of cols) {
+        const celda = asig?.valores?.[col];
+        if (celda && celda.estado === 'con_datos') {
+          const v = Number(celda.logro);
+          if (!Number.isNaN(v) && v < min) { min = v; label = col; valor = v; }
+        }
+      }
+    }
+  } else if (Array.isArray(c.series) && c.series.length >= 2 && Array.isArray(c.x?.labels || c.x?.values)) {
+    const etiquetas = c.x?.labels || c.x?.values || [];
+    const a = c.series[0]?.data || c.series[0]?.values || [];
+    const b = c.series[1]?.data || c.series[1]?.values || [];
     let minGap = Infinity, minIdx = -1;
     for (let i = 0; i < Math.min(a.length, b.length); i++) {
       const gap = Number(a[i]) - Number(b[i]);
       if (gap < minGap) { minGap = gap; minIdx = i; }
     }
-    label = c.x.labels[minIdx] || '';
+    label = etiquetas[minIdx] || '';
     valor = typeof a[minIdx] === 'number' ? a[minIdx] : Number(a[minIdx]) || null;
-  } else if (Array.isArray(c.series) && c.series.length === 1 && Array.isArray(c.x?.labels)) {
-    const a = c.series[0]?.data || [];
-    let minVal = Infinity, minIdx = -1;
-    for (let i = 0; i < a.length; i++) {
-      const v = Number(a[i]);
-      if (!Number.isNaN(v) && v < minVal) { minVal = v; minIdx = i; }
-    }
-    label = c.x.labels[minIdx] || '';
-    valor = minVal !== Infinity ? minVal : null;
-  } else if (m.tipoGrafico === 'burbujas' && Array.isArray(c.extra?.items)) {
+  } else if (tipo === 'burbujas' && Array.isArray(c.extra?.items)) {
     let maxDistancia = -Infinity, pick = null;
     for (const it of c.extra.items) {
       const dist = Number(it.y) || 0;
@@ -49,14 +62,58 @@ function buildFallback(m) {
     }
     label = pick?.competencia || '';
     valor = typeof pick?.x === 'number' ? pick.x : null;
+  } else if (Array.isArray(c.series) && c.series.length === 1) {
+    const etiquetas = c.x?.labels || c.x?.values || [];
+    const a = c.series[0]?.data || c.series[0]?.values || [];
+    let minVal = Infinity, minIdx = -1;
+    for (let i = 0; i < a.length; i++) {
+      const v = Number(a[i]);
+      if (!Number.isNaN(v) && v < minVal) { minVal = v; minIdx = i; }
+    }
+    label = etiquetas[minIdx] || '';
+    valor = minVal !== Infinity ? minVal : null;
+  } else if ((tipo === 'lineas' || tipo === 'evolucion') && Array.isArray(computed.tendencias)) {
+    const peor = computed.tendencias
+      .filter(t => t.mayorCaida)
+      .sort((x, y) => x.mayorCaida.delta - y.mayorCaida.delta)[0];
+    if (peor) {
+      label = peor.serie;
+      valor = peor.mayorCaida ? peor.ultimoValor : null;
+    }
   }
-  
+
   const valText = (valor !== null && valor !== undefined) ? `${valor}%` : 'un nivel bajo';
+  const conEtiqueta = label ? ` en ${label}` : '';
+
+  const interpretaciones = {
+    radar: `El radar muestra el perfil de logro por competencia${conEtiqueta ? `; ${label} registra ${valText}` : ''}. Observa si el perfil es parejo o se concentra en pocas competencias y compáralo con el umbral.`,
+    radar_fase: `El radar por fases resume el logro según las fases del perfil de egreso${conEtiqueta ? `; ${label} registra ${valText}` : ''}. Observa qué fases concentran los menores logros.`,
+    barras: `Las barras comparan al alumno con el promedio del curso por competencia${conEtiqueta ? `; ${label} registra ${valText}` : ''}. Observa en qué competencias el alumno queda bajo el promedio y bajo el umbral.`,
+    burbujas: `Las burbujas ubican cada competencia por logro y distancia al umbral${conEtiqueta ? `; ${label} registra ${valText}` : ''}, con tamaño según peso curricular. Prioriza las de mayor distancia bajo el umbral.`,
+    heatmap: `El mapa de calor muestra el logro por estudiante y competencia; la primera fila es el promedio del curso${conEtiqueta ? `; la columna más débil es ${label} con ${valText}` : ''}. Observa las columnas con más estudiantes bajo el umbral y los casos críticos.`,
+    lineas: `La gráfica de líneas muestra la trayectoria por semestre${conEtiqueta ? `; ${label} es la competencia con mayor variación` : ''}. Observa la tendencia de cada competencia y en qué semestre empieza la mayor caída.`,
+    evolucion: `La gráfica de evolución muestra el cambio entre evaluaciones${conEtiqueta ? `; ${label} muestra la mayor variación` : ''}. Observa si las competencias mejoran o empeoran entre evaluaciones.`,
+    tramos: 'Los tramos muestran la distribución de estudiantes por nivel (Satisfactorio, Suficiente, Deficiente), no por logro. Observa la concentración en Deficiente por competencia y la cobertura de cada tramo.'
+  };
+
+  const criticos = {
+    tramos: 'Mejorar la distribución por tramos: revisar las competencias con mayor concentración en Deficiente',
+    heatmap: `Mejorar ${label || 'las columnas débiles'}: el promedio del curso registra ${valText}`,
+    default: `Mejorar ${label || 'el punto más débil'}: actualmente ${valText}`
+  };
+  const soluciones = {
+    tramos: 'Revisar la cobertura y secuencia de contenidos — verificar la distribución en el próximo corte.',
+    heatmap: `Reforzamiento focalizado en ${label || 'las columnas débiles'} — verificar el logro en la próxima evaluación.`,
+    default: `Reforzamiento focalizado en ${label || 'el punto más débil'} — verificar el logro en la próxima evaluación.`
+  };
+
   return {
-    critico: `Mejorar ${label}: actualmente ${valText}`,
-    solucion: `Reforzamiento focalizado en ${label} — verificar el logro en la próxima evaluación.`
+    critico: criticos[tipo] || criticos.default,
+    solucion: soluciones[tipo] || soluciones.default,
+    interpretacion: interpretaciones[tipo] || interpretaciones.barras
   };
 }
+
 
 // Helper function to convert image to base64
 function imageToBase64(imagePath) {
@@ -124,7 +181,7 @@ exports.generarReporteAnalitica = async (req, res) => {
       return res.status(400).json({ message: 'No se proporcionaron gráficos' });
     }
 
-    const promptVersion = 'export_v3';
+    const promptVersion = 'export_v5';
     const hits = [];
     const misses = [];
 
@@ -145,7 +202,7 @@ exports.generarReporteAnalitica = async (req, res) => {
       const chartPrivadoBase = sanitizarChart(chart, tipoGrafico);
       const metrics = computeMetrics({ chart: chartPrivadoBase, tipoGrafico, umbral: context.umbral ?? chart?.extra?.umbral });
       const chartEnriched = { ...chart, computed: metrics };
-      const chartPrivado = { ...chartPrivadoBase, computed: metrics };
+      let chartPrivado = { ...chartPrivadoBase, computed: metrics };
 
       // Detalle crítico solo para el payload privado (OpenAI/caché), nunca
       // para el chart del PDF ni con columnas de estudiante. Si falla, se sigue.
@@ -171,6 +228,17 @@ exports.generarReporteAnalitica = async (req, res) => {
         console.warn('[ReporteExport] detalleCritico no disponible:', e?.message || e);
       }
 
+      // Heatmap: recortar filas para OpenAI/caché (fila curso + casos críticos).
+      // El chart del PDF (chartEnriched) queda completo.
+      if (tipoGrafico === 'heatmap') {
+        const recorte = recortarHeatmapParaOpenAI(chartPrivado, chartPrivado.computed);
+        chartPrivado = recorte.chart;
+        if (recorte.bytesAntes > recorte.bytesDespues) {
+          const reduccion = Math.round((1 - recorte.bytesDespues / recorte.bytesAntes) * 100);
+          console.log(`[ReporteExport] heatmap payload OpenAI: ${recorte.bytesAntes} -> ${recorte.bytesDespues} bytes (-${reduccion}%)`);
+        }
+      }
+
       const alcance = {
         rol: req.user?.rol || null,
         carreraId: req.user?.carreraId ?? null,
@@ -183,15 +251,17 @@ exports.generarReporteAnalitica = async (req, res) => {
         if (cached && cached.status === 'ok') {
           let critico = '';
           let solucion = '';
+          let interpretacion = '';
           const parsed = typeof cached.resultado_json === 'string'
             ? (() => { try { return JSON.parse(cached.resultado_json); } catch { return null; } })()
             : cached.resultado_json;
           if (parsed && typeof parsed === 'object') {
             critico = parsed.critico || '';
             solucion = parsed.solucion || '';
+            interpretacion = parsed.interpretacion || '';
           }
           if (critico && solucion) {
-            hits.push({ id, tipoGrafico, chart: chartEnriched, context, critico, solucion });
+            hits.push({ id, tipoGrafico, chart: chartEnriched, context, critico, solucion, interpretacion });
             return;
           }
         }
@@ -203,31 +273,34 @@ exports.generarReporteAnalitica = async (req, res) => {
     }));
     console.timeEnd('[Timing] 1-Consulta caché IA');
 
-    // Call AI for misses
+    // Call AI for misses (UNA sola llamada batch para todo el PDF)
     console.time('[Timing] 2-Llamada a OpenAI');
     let results = [];
     if (misses.length && process.env.OPENAI_API_KEY) {
-      const batchItems = misses.map(m => ({ id: m.id, chart: m.chartPrivado, context: m.context }));
-      results = await generarResumenCriticoBatch(batchItems);
+      const batchItems = misses.map(m => ({ id: m.id, tipoGrafico: m.tipoGrafico, chart: m.chartPrivado, context: m.context }));
+      const batchResult = await generarResumenCriticoBatch(batchItems);
+      results = Array.isArray(batchResult) ? batchResult : (batchResult?.items || []);
     }
     console.timeEnd('[Timing] 2-Llamada a OpenAI');
 
     // Persist misses and combine with hits
-    const criticoMap = new Map(results.map(r => [String(r.id), { critico: r.critico || '', solucion: r.solucion || '' }]));
+    const criticoMap = new Map(results.map(r => [String(r.id), { critico: r.critico || '', solucion: r.solucion || '', interpretacion: r.interpretacion || '' }]));
 
     for (const m of misses) {
-      const aiResult = criticoMap.get(m.id) || { critico: '', solucion: '' };
+      const aiResult = criticoMap.get(m.id) || { critico: '', solucion: '', interpretacion: '' };
       let critico = aiResult.critico;
       let solucion = aiResult.solucion;
+      let interpretacion = aiResult.interpretacion;
 
       // Real fallback if AI fails
       if (!critico || !solucion) {
         const fallback = buildFallback(m);
         critico = fallback.critico;
         solucion = fallback.solucion;
+        interpretacion = interpretacion || fallback.interpretacion || '';
       }
 
-      hits.push({ id: m.id, tipoGrafico: m.tipoGrafico, chart: m.chart, context: m.context, critico, solucion });
+      hits.push({ id: m.id, tipoGrafico: m.tipoGrafico, chart: m.chart, context: m.context, critico, solucion, interpretacion });
 
       try {
         await insertAnalisis({
@@ -235,7 +308,7 @@ exports.generarReporteAnalitica = async (req, res) => {
           filtrosHash: m.filtrosHash,
           contextJson: m.context,
           chartJson: m.chartPrivado,
-          resultadoJson: { critico, solucion },
+          resultadoJson: { critico, solucion, interpretacion },
           analysisText: critico,
           model: process.env.OPENAI_MODEL || 'gpt-6.1-terra',
           promptVersion: promptVersion,
@@ -373,6 +446,7 @@ exports.generarReporteAnalitica = async (req, res) => {
             <div class="chart-text">
               <p class="critico">⚠ Crítico: ${chartData.critico}</p>
               <p class="solucion">✓ Recomendación: ${chartData.solucion}</p>
+              ${chartData.interpretacion ? `<p class="interpretacion">${chartData.interpretacion}</p>` : ''}
             </div>
           </div>
         `;
@@ -390,6 +464,7 @@ exports.generarReporteAnalitica = async (req, res) => {
           <div class="chart-text">
             <p class="critico">⚠ Crítico: ${chartData.critico}</p>
             <p class="solucion">✓ Recomendación: ${chartData.solucion}</p>
+            ${chartData.interpretacion ? `<p class="interpretacion">${chartData.interpretacion}</p>` : ''}
           </div>
         </div>
       `;
@@ -444,6 +519,11 @@ exports.generarReporteAnalitica = async (req, res) => {
               <thead><tr>${headerCells}</tr></thead>
               <tbody>${dataRows}</tbody>
             </table>
+            <div class="chart-text">
+              <p class="critico">⚠ Crítico: ${heatmapChart.critico || ''}</p>
+              <p class="solucion">✓ Recomendación: ${heatmapChart.solucion || ''}</p>
+              ${heatmapChart.interpretacion ? `<p class="interpretacion">${heatmapChart.interpretacion}</p>` : ''}
+            </div>
           </div>
         `;
       } else {
@@ -531,6 +611,12 @@ exports.generarReporteAnalitica = async (req, res) => {
       margin: 5px 0;
       font-size: 13px;
       color: #388e3c;
+    }
+    .interpretacion {
+      margin: 6px 0 0 0;
+      font-size: 12px;
+      color: #444;
+      line-height: 1.45;
     }
     .no-data {
       text-align: center;

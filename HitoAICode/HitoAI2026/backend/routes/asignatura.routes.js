@@ -4,6 +4,7 @@ const controller = require('../controllers/asignatura.controller');
 const { verifyAuth, authorizeRoles, scopeAsignatura, scopeCarrera } = require('../middleware/auth.middleware');
 
 const ROLES_GESTION = ['Administrador', 'Jefe de Carrera', 'Comité Curricular'];
+const ROLES_UMBRAL = ['Administrador', 'Jefe de Carrera'];
 const ROLES_LECTURA = ['Administrador', 'Profesor', 'Jefe de Carrera', 'Comité Curricular', 'Decano'];
 
 router.use(verifyAuth);
@@ -21,7 +22,7 @@ router.put('/actualizar/:id',
   scopeCarrera((req) => req.body?.carrera_ID_Carrera),
   controller.actualizar);
 router.put('/actualizar-umbral/:id',
-  authorizeRoles(...ROLES_GESTION), scopeAsignatura((req) => req.params.id), controller.actualizarUmbral);
+  authorizeRoles(...ROLES_UMBRAL), scopeAsignatura((req) => req.params.id), controller.actualizarUmbral);
 router.delete('/eliminar/:id',
   authorizeRoles(...ROLES_GESTION), scopeAsignatura((req) => req.params.id), controller.eliminar);
 router.get('/umbral/:id',

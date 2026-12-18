@@ -76,7 +76,9 @@ export class AnaliticaService {
         }
       }
       console.error(`[AnaliticaService] 💬 ${mensajeError}`);
-      return throwError(() => new Error(mensajeError));
+      const custom: any = new Error(mensajeError);
+      custom.status = error.status;
+      return throwError(() => custom);
     };
   }
 

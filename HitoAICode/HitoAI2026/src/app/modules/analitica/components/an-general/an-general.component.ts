@@ -80,6 +80,13 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
   heatmapError: string | null = null;
   heatmapDataRaw: any[] = [];
   heatmapHasData = false;
+
+  // ── ESTADOS POR GRÁFICO (vacío / error) ────────────────────────────────────
+  readonly mensajeSinDatos = 'No hay datos para este gráfico con los filtros seleccionados.';
+  readonly mensajeErrorCarga = 'No se pudo cargar el gráfico. Revise su conexión o intente de nuevo.';
+  chartEstado: Record<'radar' | 'barras' | 'burbujas' | 'heatmap', 'ok' | 'vacio' | 'error'> = {
+    radar: 'ok', barras: 'ok', burbujas: 'ok', heatmap: 'ok'
+  };
   heatmapMatrix: any[] = [];
   heatmapEstudiantes: string[] = [];
   heatmapCompetencias: string[] = [];
@@ -798,6 +805,7 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
     console.log('[AnGeneral] 🚀 Generando análisis:', filtrosBackend);
     this.cargando = true;
     this.mostrarGraficos = false;
+    this.chartEstado = { radar: 'ok', barras: 'ok', burbujas: 'ok', heatmap: 'ok' };
 
     // Consultar umbral de la asignatura ANTES de generar gráficos
     this.analiticaService.getUmbralAsignatura(this.filtrosForm.value.asignatura).subscribe({
@@ -826,6 +834,9 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
 
         // Construir radarChartData (para miniatura en general)
         this.updateRadarChart(competencia);
+        const radarVacio = !Array.isArray(competencia) || competencia.length === 0
+          || competencia.every((d: any) => d.sinDatos || d.valor === null || d.valor === undefined);
+        this.chartEstado.radar = radarVacio ? 'vacio' : 'ok';
 
         // Construir radarFaseChartData para el caché dual
         const radarFaseData = {
@@ -864,6 +875,7 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
             console.log('[Barras] ✅ Datos recibidos:', data);
 
             const labels = data.labels ?? [];
+            this.chartEstado.barras = labels.length > 0 ? 'ok' : 'vacio';
 
             if (data.modo === 'curso') {
               const cursoValues = data.series?.[0]?.values ?? [];
@@ -938,6 +950,7 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
                 const umbralAsignatura = datosBurbujas.umbral ?? 51;
                 this.umbralActual = umbralAsignatura;
                 this.updateBubbleChartFromBackend(items);
+                this.chartEstado.burbujas = items.length > 0 ? 'ok' : 'vacio';
                 this.analiticaService.guardarDatosGraficos('burbujas', { items, umbral: umbralAsignatura });
                 this.cdr.detectChanges();
 
@@ -946,6 +959,7 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
                   next: (datosHeatmap) => {
                     this.heatmapDataRaw = datosHeatmap;
                     this.processHeatmapDataCurso(datosHeatmap);
+                    this.chartEstado.heatmap = this.heatmapHasData ? 'ok' : 'vacio';
                     this.analiticaService.guardarDatosGraficos('heatmap', datosHeatmap);
                     this.cdr.detectChanges();
 
@@ -971,7 +985,9 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
                   },
                   error: (err) => {
                     console.error('[AnGeneral] Error heatmap:', err);
-                    this.heatmapError = err?.message || 'Error al cargar datos del heatmap';
+                    this.heatmapError = null;
+                    // 404 = sin datos (Sin alumnos / Sin cobertura), no es un error de carga
+                    this.chartEstado.heatmap = (err as any)?.status === 404 ? 'vacio' : 'error';
                     // No bloquear la visualización de otros gráficos si falla el heatmap
                     setTimeout(() => {
                       this.mostrarGraficos = true;
@@ -985,6 +1001,8 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
               error: (err) => {
                 console.error('[AnGeneral] Error burbujas:', err);
                 this.cargando = false;
+                this.chartEstado.burbujas = 'error';
+                this.chartEstado.heatmap = 'error'; // la cadena se detiene: heatmap no se consultó
                 setTimeout(() => {
                   this.mostrarGraficos = true; // Mostrar radar y barras aunque fallen burbujas
                   this.updateExportState();
@@ -996,8 +1014,14 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
           error: (err) => {
             console.error('[AnGeneral] Error barras:', err);
             this.cargando = false;
-            alert('Error al cargar datos de barras.');
-            this.cdr.detectChanges();
+            this.chartEstado.barras = 'error';
+            this.chartEstado.burbujas = 'error'; // la cadena se detiene: burbujas/heatmap no se consultaron
+            this.chartEstado.heatmap = 'error';
+            setTimeout(() => {
+              this.mostrarGraficos = true;
+              this.updateExportState();
+              this.cdr.detectChanges();
+            }, 0);
           }
         });
       },
@@ -1008,8 +1032,12 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
           return;
         }
         this.cargando = false;
-        alert('Error al cargar datos de radar.');
-        this.cdr.detectChanges();
+        this.chartEstado = { radar: 'error', barras: 'error', burbujas: 'error', heatmap: 'error' };
+        setTimeout(() => {
+          this.mostrarGraficos = true;
+          this.updateExportState();
+          this.cdr.detectChanges();
+        }, 0);
       }
     });
   }
@@ -1548,8 +1576,14 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
         tipoGrafico: 'burbujas',
         chart: {
           chartTitle: 'Logro vs. Distancia al Umbral',
+          x: { label: 'Competencia', values: itemsBurbujas.map((d: any) => d.competencia || d.nombre) },
+          series: [
+            { name: 'Logro (%)', unit: '%', values: itemsBurbujas.map((d: any) => d.sinDatos ? null : Number(d.x)) },
+            { name: 'Distancia al umbral (%)', unit: '%', values: itemsBurbujas.map((d: any) => d.sinDatos ? null : Number(d.y)) }
+          ],
           extra: {
             umbral: umbralBurbujas,
+            cumpleUmbral: itemsBurbujas.map((d: any) => ({ competencia: d.competencia || d.nombre, cumple: d.cumpleUmbral })),
             pesoCurricular: itemsBurbujas.map((d: any) => ({
               competencia: d.competencia || d.nombre,
               indicadores: Number(d.pesoReal ?? d.indicadores ?? 0)
@@ -1570,29 +1604,62 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
     // Heatmap (NO es un canvas, se arma directo desde heatmapDataRaw)
     // Solo se incluye en el PDF cuando el modo es "Curso completo".
     if (this.modoCursoActivo && this.heatmapDataRaw && (this.heatmapDataRaw as any).filas && (this.heatmapDataRaw as any).competencias) {
+      const hm = this.heatmapDataRaw as any;
+      const filasHm = hm.filas || [];
+      const compsHm = hm.competencias || [];
+      const resumenHm = filasHm.map((fila: any) => {
+        const conDatos = compsHm
+          .map((c: string) => fila.valores?.[c])
+          .filter((v: any) => v?.estado === 'con_datos');
+        if (!conDatos.length) return { label: fila.label, tipo: fila.tipo, logroPromedio: 0 };
+        const prom = conDatos.reduce((s: number, v: any) => s + Number(v.logro), 0) / conDatos.length;
+        return { label: fila.label, tipo: fila.tipo, logroPromedio: Math.round(prom * 10) / 10 };
+      });
       out.push({
         id: 'chart_heatmap',
         tipoGrafico: 'heatmap',
         chart: {
           chartTitle: 'Mapa de Calor del Curso',
+          x: { label: 'Alumno/Asignatura', values: resumenHm.map((e: any) => e.label) },
+          series: [{ name: 'Logro Promedio (%)', unit: '%', values: resumenHm.map((e: any) => e.logroPromedio) }],
           extra: {
-            items: this.heatmapDataRaw,
+            items: hm,
             umbral: this.umbralActual,
-            vista: 'competencias'
+            vista: 'competencias',
+            totalAlumnos: filasHm.filter((f: any) => f.tipo === 'alumno').length,
+            totalCompetencias: compsHm.length,
+            resumen: resumenHm
           }
         },
         context
       });
     }
 
-    // Líneas / Trayectoria
-    const datosLineasRaw = this.analiticaService.obtenerDatosGraficos('lineas');
+    // Líneas / Trayectoria (solo modo alumno; en curso no se consulta y el caché podría ser de otro alumno)
+    const datosLineasRaw = this.modoCursoActivo ? null : this.analiticaService.obtenerDatosGraficos('lineas');
     if (Array.isArray(datosLineasRaw) && datosLineasRaw.length) {
+      // Matriz competencia x semestre (igual que el análisis en pantalla)
+      const semestresUnicos = [...new Set(datosLineasRaw.map((d: any) => Number(d.semestre)))]
+        .sort((a, b) => a - b);
+      const competenciasLineas = [...new Set(datosLineasRaw.map((d: any) => String(d.competencia).trim()))].sort();
+      const logroMapLineas = new Map<string, number>();
+      datosLineasRaw.forEach((d: any) => {
+        logroMapLineas.set(`${String(d.competencia).trim()}|${Number(d.semestre)}`, parseFloat(d.logro));
+      });
       out.push({
         id: 'chart_lineas',
         tipoGrafico: 'lineas',
         chart: {
           chartTitle: 'Trayectoria Académica',
+          x: { label: 'Semestre', values: semestresUnicos.map(s => `Semestre ${s}`) },
+          series: competenciasLineas.map((competencia: string) => ({
+            name: competencia,
+            unit: '%',
+            values: semestresUnicos.map((sem: number) => {
+              const v = logroMapLineas.get(`${competencia}|${sem}`);
+              return v !== undefined ? v : null;
+            })
+          })),
           extra: { items: datosLineasRaw }
         },
         context
@@ -1602,11 +1669,28 @@ export class AnGeneralComponent implements OnInit, OnDestroy, AfterViewInit {
     // Evolución por Evaluación
     const datosEvolucionRaw = this.analiticaService.obtenerDatosGraficos('evolucion');
     if (Array.isArray(datosEvolucionRaw) && datosEvolucionRaw.length) {
+      const evaluacionesOrdenadas = [...new Map(
+        datosEvolucionRaw.map((d: any) => [d.evaluacionId, { id: d.evaluacionId, nombre: d.evaluacionNombre, orden: Number(d.orden) }])
+      ).values()].sort((a, b) => a.orden - b.orden);
+      const competenciasEvol = [...new Set(datosEvolucionRaw.map((d: any) => String(d.competencia).trim()))].sort();
+      const logroMapEvol = new Map<string, number>();
+      datosEvolucionRaw.forEach((d: any) => {
+        logroMapEvol.set(`${String(d.competencia).trim()}|${d.evaluacionId}`, parseFloat(d.logro));
+      });
       out.push({
         id: 'chart_evolucion',
         tipoGrafico: 'evolucion',
         chart: {
           chartTitle: 'Evolución por Evaluación',
+          x: { label: 'Evaluación', values: evaluacionesOrdenadas.map(e => e.nombre) },
+          series: competenciasEvol.map((competencia: string) => ({
+            name: competencia,
+            unit: '%',
+            values: evaluacionesOrdenadas.map(e => {
+              const v = logroMapEvol.get(`${competencia}|${e.id}`);
+              return v !== undefined ? v : null;
+            })
+          })),
           extra: { items: datosEvolucionRaw }
         },
         context
